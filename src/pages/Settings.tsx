@@ -6,6 +6,8 @@ import { exportBackup, exportExcel, importBackup } from '../lib/backup'
 import { db, getSetting, setSetting } from '../lib/db'
 import { useSyncStatus } from '../components/SyncBadge'
 import { getConfig, resetSyncCursor, syncNow, testConnection } from '../lib/sync'
+import { applyImport, planImport, type ImportPlan } from '../lib/importExcel'
+import { fmtDateTime } from '../lib/format'
 
 export default function Settings() {
   const toast = useToast()
@@ -18,6 +20,21 @@ export default function Settings() {
   const deviceTag = useLiveQuery(() => getSetting('deviceTag', ''), [])
   const lite = useLiveQuery(() => getSetting('lite', false), [])
   const sync = useSyncStatus()
+  const xlsRef = useRef<HTMLInputElement>(null)
+  const [plan, setPlan] = useState<ImportPlan | null>(null)
+  const machineCodes = useLiveQuery(async () => new Map((await db.machines.toArray()).map((m) => [m.id, m.code])), [])
+
+  async function pickExcel(file: File | undefined) {
+    if (!file) return
+    setBusy('กำลังอ่านไฟล์ Excel…')
+    try {
+      setPlan(await planImport(file))
+    } catch (e) {
+      toast('อ่านไฟล์ไม่ได้: ' + (e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
   const [sb, setSb] = useState({ url: '', key: '' })
   const [sbMsg, setSbMsg] = useState('')
   const [copied, setCopied] = useState(false)
@@ -112,7 +129,13 @@ export default function Settings() {
       <section className="card glass">
         <h2>ส่งออกรายงาน</h2>
         <div className="sub">ไฟล์ .xlsx เปิดใน Excel 2013 ได้ มีชีต Problem_Log, Machine_Master, Part_Master, Program_Master (รูปไม่รวมในไฟล์ Excel)</div>
-        <button type="button" className="btn primary" disabled={!!busy} onClick={() => run('กำลังสร้างไฟล์ Excel…', () => exportExcel())}>Export Excel (.xlsx)</button>
+        <div className="row">
+          <button type="button" className="btn primary" disabled={!!busy} onClick={() => run('กำลังสร้างไฟล์ Excel…', () => exportExcel())}>Export Excel (.xlsx)</button>
+          <button type="button" className="btn" disabled={!!busy} onClick={() => xlsRef.current?.click()}>นำเข้า Excel (.xlsx / .xlsm)</button>
+        </div>
+        <div className="sub">นำเข้าได้ทั้งไฟล์ Robot Gripping Problem Log เดิม (ชีต 1_Problem_Log, 3_Part_Master, 4_Program_Master) และไฟล์ที่ Export จากแอปนี้ รายการที่มีอยู่แล้วจะถูกข้าม</div>
+        <input ref={xlsRef} type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12" className="sr" tabIndex={-1} aria-hidden="true" onChange={(e) => { pickExcel(e.target.files?.[0]); e.target.value = '' }} />
+        {busy && <div role="status">{busy}</div>}
       </section>
 
       <section className="card glass">
@@ -153,6 +176,37 @@ export default function Settings() {
         <h2>ติดตั้งเป็นแอป</h2>
         <div className="sub">iPhone/iPad: เปิดใน Safari → ปุ่มแชร์ → “เพิ่มไปยังหน้าจอโฮม” · Android: Chrome → เมนู ⋮ → “ติดตั้งแอป” หลังติดตั้งแล้วเปิดใช้ได้แม้ไม่มีเน็ต</div>
       </section>
+
+      {plan && (
+        <Sheet onClose={() => setPlan(null)} label="นำเข้า Excel">
+          <h2>ตรวจก่อนนำเข้า</h2>
+          <div className="sub">ชีตที่อ่าน: {plan.sheetsUsed.join(', ') || '-'}</div>
+          <dl className="dl">
+            <dt>บันทึกปัญหาใหม่</dt><dd><b>{plan.logs.length}</b> รายการ</dd>
+            <dt>ข้าม (มีอยู่แล้ว)</dt><dd>{plan.skipped} รายการ</dd>
+            <dt>เครื่องจักรใหม่</dt><dd>{plan.newMachines.length ? plan.newMachines.map((m) => m.code).join(', ') : '-'}</dd>
+            <dt>Model ใหม่</dt><dd>{plan.newParts.length ? plan.newParts.map((p) => p.model).join(', ') : '-'}</dd>
+            <dt>Program ใหม่</dt><dd>{plan.newPrograms.length} รายการ</dd>
+          </dl>
+          {plan.warnings.map((w) => <div key={w} className="err">{w}</div>)}
+          {plan.logs.length > 0 && (
+            <div className="list">
+              {plan.logs.slice(0, 5).map((l) => (
+                <div key={l.id} className="item" style={{ display: 'block' }}>
+                  <div className="sub">{fmtDateTime(l.foundAt)} · {machineCodes?.get(l.machineId) ?? plan.newMachines.find((m) => m.id === l.machineId)?.code} · {l.model} · {l.status}{l.evaluation ? ` (${l.evaluation})` : ''}</div>
+                  <div className="clamp">{l.symptom}</div>
+                </div>
+              ))}
+              {plan.logs.length > 5 && <div className="sub">และอีก {plan.logs.length - 5} รายการ</div>}
+            </div>
+          )}
+          <div className="sub">ผล Evaluation OK จะเป็นสถานะ Closed ส่วน NG หรือว่างจะเป็น Open · หมวดปัญหาที่ไม่มีในไฟล์จะใส่เป็น Gripping</div>
+          <button type="button" className="btn primary" disabled={!plan.logs.length && !plan.newParts.length && !plan.newPrograms.length} onClick={() => { const p = plan; setPlan(null); run('กำลังนำเข้า…', () => applyImport(p)) }}>
+            นำเข้า {plan.logs.length} รายการ
+          </button>
+          <button type="button" className="btn" onClick={() => setPlan(null)}>ยกเลิก</button>
+        </Sheet>
+      )}
 
       {pending && (
         <Sheet onClose={() => setPending(null)} label="นำเข้า Backup">

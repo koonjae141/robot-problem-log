@@ -11,6 +11,7 @@ UI in a "liquid glass" style. Successor to the Excel 2013 `.xlsm` Robot Gripping
 - Master data: part models + material, robot programs (model, main, sub, description), problem categories.
 - Dashboard: open / in progress / closed this month / MTTR, machine cards, top repeated problems, latest logs.
 - Export Excel (.xlsx, opens in Excel 2013): Problem_Log, Machine_Master, Part_Master, Program_Master.
+- Import Excel (.xlsx / .xlsm): the old Robot Gripping Problem Log workbook (1_Problem_Log, 3_Part_Master, 4_Program_Master) or a file exported from the app. Shows a preview first; rows already in the app are skipped.
 - Backup / import (.json with photos) to move data between devices (merge or replace).
 - Installable (Add to Home Screen) and works offline.
 
