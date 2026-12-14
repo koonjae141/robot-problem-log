@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
-import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { useEffect, useState, type CSSProperties } from 'react'
+import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { IconDb, IconGear, IconHome, IconList, IconPlus, IconRobot } from './components/Icons'
+import { SyncBadge } from './components/SyncBadge'
 import { ToastProvider } from './components/ui'
 import { getSetting } from './lib/db'
+import { startSync } from './lib/sync'
 import Dashboard from './pages/Dashboard'
 import LogDetail from './pages/LogDetail'
 import LogForm from './pages/LogForm'
@@ -11,20 +13,105 @@ import MachineForm from './pages/MachineForm'
 import Machines from './pages/Machines'
 import Master from './pages/Master'
 import Settings from './pages/Settings'
+import Setup from './pages/Setup'
 
 const NAV = [
-  { to: '/', label: 'ภาพรวม', icon: <IconHome />, end: true },
-  { to: '/logs/new', label: 'บันทึกปัญหา', icon: <IconPlus /> },
-  { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, end: true },
-  { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot /> },
-  { to: '/master', label: 'Master Data', icon: <IconDb /> },
-  { to: '/settings', label: 'ตั้งค่า / Export', icon: <IconGear /> },
+  { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
+  { to: '/logs/new', label: 'บันทึกปัญหา', icon: <IconPlus />, match: (p: string) => p === '/logs/new' },
+  { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
+  { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
+  { to: '/master', label: 'Master Data', icon: <IconDb />, match: (p: string) => p.startsWith('/master') },
+  { to: '/settings', label: 'ตั้งค่า / Export', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/setup') },
 ]
+
+const TABS = [
+  { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
+  { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
+  { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new', plus: true },
+  { to: '/machines', label: 'เครื่อง', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
+  { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') },
+]
+
+// Rough order of screens, so a page slides in from the side it "comes from".
+const depth = (p: string) => (p === '/' ? 0 : p.split('/').filter(Boolean).length)
+
+function Shell() {
+  const loc = useLocation()
+  const path = loc.pathname
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd')
+  const [prev, setPrev] = useState(path)
+  if (prev !== path) {
+    setDir(depth(path) >= depth(prev) ? 'fwd' : 'back')
+    setPrev(path)
+  }
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [path])
+
+  const sideIdx = NAV.findIndex((n) => n.match(path))
+  const tabIdx = TABS.findIndex((n) => n.match(path))
+
+  return (
+    <>
+      <div className="shell">
+        <nav className="side glass" aria-label="เมนูหลัก">
+          <div className="brand">
+            <img src="./pwa-192.png" alt="" />
+            <div>
+              <b>Robot Problem Log</b>
+              <small>Die Casting · AL3 / ZN4</small>
+            </div>
+          </div>
+          <div className="nav" style={{ '--i': sideIdx } as CSSProperties}>
+            {sideIdx >= 0 && <span className="nav-pill" aria-hidden="true" />}
+            {NAV.map((n, i) => (
+              <NavLink key={n.to} to={n.to} className={i === sideIdx ? 'active' : ''} aria-current={i === sideIdx ? 'page' : undefined}>
+                {n.icon}
+                {n.label}
+              </NavLink>
+            ))}
+          </div>
+          <div style={{ flex: 1 }} />
+          <SyncBadge />
+        </nav>
+        <main className="main">
+          <div className="mobile-sync"><SyncBadge compact /></div>
+          <div key={path} className={'route route-' + dir}>
+            <Routes location={loc}>
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/logs" element={<LogList />} />
+              <Route path="/logs/new" element={<LogForm />} />
+              <Route path="/logs/:id" element={<LogDetail />} />
+              <Route path="/logs/:id/edit" element={<LogForm />} />
+              <Route path="/machines" element={<Machines />} />
+              <Route path="/machines/new" element={<MachineForm />} />
+              <Route path="/machines/:id" element={<MachineForm />} />
+              <Route path="/master" element={<Master />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/setup" element={<Setup />} />
+              <Route path="*" element={<Dashboard />} />
+            </Routes>
+          </div>
+        </main>
+      </div>
+      <nav className="tabbar glass" aria-label="เมนูหลัก" style={{ '--i': tabIdx } as CSSProperties}>
+        {tabIdx >= 0 && !TABS[tabIdx].plus && <span className="tab-pill" aria-hidden="true" />}
+        {TABS.map((t, i) => (
+          <NavLink key={t.to} to={t.to} className={(t.plus ? 'plus ' : '') + (i === tabIdx ? 'active' : '')} aria-current={i === tabIdx ? 'page' : undefined}>
+            {t.icon}
+            {t.label}
+          </NavLink>
+        ))}
+      </nav>
+    </>
+  )
+}
 
 export default function App() {
   const [lite, setLite] = useState(false)
   useEffect(() => {
     getSetting('lite', false).then(setLite)
+    startSync()
     const h = (e: Event) => setLite((e as CustomEvent<boolean>).detail)
     window.addEventListener('lite-mode', h)
     return () => window.removeEventListener('lite-mode', h)
@@ -34,47 +121,7 @@ export default function App() {
       <ToastProvider>
         <div className={lite ? 'lite' : ''}>
           <div className="bg" aria-hidden="true"><i /><i /><i /></div>
-          <div className="shell">
-            <nav className="side glass" aria-label="เมนูหลัก">
-              <div className="brand">
-                <img src="./pwa-192.png" alt="" />
-                <div>
-                  <b>Robot Problem Log</b>
-                  <small>Die Casting · AL3 / ZN4</small>
-                </div>
-              </div>
-              <div className="nav" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {NAV.map((n) => (
-                  <NavLink key={n.to} to={n.to} end={n.end}>
-                    {n.icon}
-                    {n.label}
-                  </NavLink>
-                ))}
-              </div>
-            </nav>
-            <main className="main">
-              <Routes>
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/logs" element={<LogList />} />
-                <Route path="/logs/new" element={<LogForm />} />
-                <Route path="/logs/:id" element={<LogDetail />} />
-                <Route path="/logs/:id/edit" element={<LogForm />} />
-                <Route path="/machines" element={<Machines />} />
-                <Route path="/machines/new" element={<MachineForm />} />
-                <Route path="/machines/:id" element={<MachineForm />} />
-                <Route path="/master" element={<Master />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="*" element={<Dashboard />} />
-              </Routes>
-            </main>
-          </div>
-          <nav className="tabbar glass" aria-label="เมนูหลัก">
-            <NavLink to="/" end><IconHome />ภาพรวม</NavLink>
-            <NavLink to="/logs" end><IconList />รายการ</NavLink>
-            <NavLink to="/logs/new" className={({ isActive }) => 'plus' + (isActive ? ' active' : '')}><IconPlus />บันทึก</NavLink>
-            <NavLink to="/machines"><IconRobot />เครื่อง</NavLink>
-            <NavLink to="/settings"><IconGear />อื่นๆ</NavLink>
-          </nav>
+          <Shell />
         </div>
       </ToastProvider>
     </HashRouter>

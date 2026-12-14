@@ -16,9 +16,22 @@ UI in a "liquid glass" style. Successor to the Excel 2013 `.xlsm` Robot Gripping
 
 ## Where the data lives
 
-All data and photos are stored **on the device, in the browser (IndexedDB)**. Nothing is sent to a server.
-Clearing the browser data or uninstalling deletes it, so download a backup regularly (Settings → ดาวน์โหลด Backup).
-Set a device tag (Settings → รหัสอุปกรณ์, e.g. `T1`) on each device so Log Nos. don't clash when merging backups.
+Local-first: every save goes to the device (IndexedDB) first, so the app works offline.
+When Supabase is set up, changes and photos sync automatically (on save, every 60 s, when back online), and every device sees the same data.
+Newest change wins per record; deletes sync too.
+
+### Supabase setup (once)
+
+1. Create a project at https://supabase.com (free tier is fine).
+2. SQL Editor → New query → paste [`supabase/schema.sql`](supabase/schema.sql) → Run. This creates the `records` table and the private `robot-photos` bucket.
+3. Project Settings → API: copy the **Project URL** and the **anon public** key.
+4. In the app: อื่นๆ / ตั้งค่า → ฐานข้อมูลออนไลน์ (Supabase) → paste both → ทดสอบและบันทึก.
+5. For other phones/tablets: press **คัดลอกลิงก์ตั้งค่าเครื่องอื่น** and send the link inside the team; opening it connects that device.
+
+The URL and key are stored on each device, never in this public repository. Anyone who has both can read and write the data, so share them only inside the team.
+
+Without Supabase the data stays on the device only: download a backup regularly (Settings → ดาวน์โหลด Backup).
+Set a device tag (Settings → รหัสอุปกรณ์, e.g. `T1`) on each device so Log Nos. made offline on two devices don't clash.
 
 ## Run locally
 
@@ -43,4 +56,4 @@ Use the workflow in `.github/workflows/pages.yml` and set Settings → Pages →
 
 ## Stack
 
-React 19 + TypeScript + Vite, Dexie (IndexedDB), SheetJS (xlsx export), vite-plugin-pwa, IBM Plex Sans Thai (bundled).
+React 19 + TypeScript + Vite, Dexie (IndexedDB), Supabase (Postgres + Storage) sync, SheetJS (xlsx export), vite-plugin-pwa, IBM Plex Sans Thai (bundled).

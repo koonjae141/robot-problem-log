@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lightbox, PhotoTile } from '../components/Photos'
 import { PageHeader, Sheet, useToast } from '../components/ui'
-import { db, STATUSES, type Photo, type Status } from '../lib/db'
+import { db, removeSynced, STATUSES, type Photo, type Status } from '../lib/db'
 import { fmtDate, fmtDateTime, statusClass } from '../lib/format'
 
 export default function LogDetail() {
@@ -35,10 +35,9 @@ export default function LogDetail() {
   }
 
   async function remove() {
-    await db.transaction('rw', db.logs, db.photos, async () => {
-      await db.photos.where('[ownerType+ownerId]').equals(['log', log!.id]).delete()
-      await db.logs.delete(log!.id)
-    })
+    const ids = await db.photos.where('[ownerType+ownerId]').equals(['log', log!.id]).primaryKeys()
+    for (const pid of ids) await removeSynced('photo', 'photos', pid)
+    await removeSynced('log', 'logs', log!.id)
     toast('ลบแล้ว')
     nav('/logs', { replace: true })
   }

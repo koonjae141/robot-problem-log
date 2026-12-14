@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { PageHeader, useToast } from '../components/ui'
-import { db, DEFAULT_CATEGORIES, getSetting, setSetting, uid } from '../lib/db'
+import { db, DEFAULT_CATEGORIES, getSetting, removeSynced, setSetting, uid } from '../lib/db'
 
 export default function Master() {
   const toast = useToast()
@@ -49,7 +49,7 @@ export default function Master() {
                       <option>Aluminium</option><option>Zinc</option><option>อื่นๆ</option>
                     </select>
                   </td>
-                  <td><button type="button" className="btn small danger" onClick={() => db.parts.delete(p.id)}>ลบ</button></td>
+                  <td><button type="button" className="btn small danger" onClick={() => removeSynced('part', 'parts', p.id)}>ลบ</button></td>
                 </tr>
               ))}
               <tr>
@@ -78,7 +78,7 @@ export default function Master() {
                   <td>{p.main}</td>
                   <td>{p.sub}</td>
                   <td><input className="input" aria-label="Description" defaultValue={p.description} onBlur={(e) => e.target.value !== p.description && db.programs.update(p.id, { description: e.target.value })} /></td>
-                  <td><button type="button" className="btn small danger" onClick={() => db.programs.delete(p.id)}>ลบ</button></td>
+                  <td><button type="button" className="btn small danger" onClick={() => removeSynced('program', 'programs', p.id)}>ลบ</button></td>
                 </tr>
               ))}
               <tr>

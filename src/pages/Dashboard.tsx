@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { Thumb } from '../components/Photos'
 import { PageHeader } from '../components/ui'
+import { CountUp } from '../components/CountUp'
 import { db } from '../lib/db'
 import { LogItem } from './LogList'
 
@@ -53,22 +54,22 @@ export default function Dashboard() {
       <section className="kpis" aria-label="ตัวชี้วัด">
         <Link to="/logs?status=Open" className="kpi glass" style={{ color: 'inherit' }}>
           <div className="l">งานเปิดอยู่ (Open)</div>
-          <div className="v" style={{ color: 'var(--amber)' }}>{open.length}</div>
+          <div className="v" style={{ color: 'var(--amber)' }}><CountUp value={open.length} /></div>
           <div className="sub">Line Stop {lineStop} รายการ</div>
         </Link>
         <Link to="/logs?status=In%20Progress" className="kpi glass" style={{ color: 'inherit' }}>
           <div className="l">กำลังแก้ไข</div>
-          <div className="v" style={{ color: 'var(--blue-2)' }}>{progress.length}</div>
+          <div className="v" style={{ color: 'var(--blue-2)' }}><CountUp value={progress.length} /></div>
           <div className="sub">รอตรวจผล {verify.length} รายการ</div>
         </Link>
         <div className="kpi glass">
           <div className="l">ปิดงานเดือนนี้</div>
-          <div className="v" style={{ color: 'var(--mint)' }}>{closedMonth.length}</div>
+          <div className="v" style={{ color: 'var(--mint)' }}><CountUp value={closedMonth.length} /></div>
           <div className="sub">ผล NG {ngMonth} รายการ</div>
         </div>
         <div className="kpi glass">
           <div className="l">เวลาแก้เฉลี่ย (MTTR)</div>
-          <div className="v">{mttr === null ? '-' : mttr.toFixed(1)} <span className="sub" style={{ fontSize: 16 }}>ชม.</span></div>
+          <div className="v">{mttr === null ? '-' : <CountUp value={mttr} decimals={1} />} <span className="sub" style={{ fontSize: 16 }}>ชม.</span></div>
           <div className="sub">Downtime เดือนนี้ {downtimeMonth} นาที</div>
         </div>
       </section>

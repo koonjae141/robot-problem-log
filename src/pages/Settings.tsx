@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { Field, PageHeader, Sheet, useToast } from '../components/ui'
 import { exportBackup, exportExcel, importBackup } from '../lib/backup'
 import { db, getSetting, setSetting } from '../lib/db'
+import { useSyncStatus } from '../components/SyncBadge'
+import { getConfig, resetSyncCursor, syncNow, testConnection } from '../lib/sync'
 
 export default function Settings() {
   const toast = useToast()
@@ -15,6 +17,48 @@ export default function Settings() {
   const userName = useLiveQuery(() => getSetting('userName', ''), [])
   const deviceTag = useLiveQuery(() => getSetting('deviceTag', ''), [])
   const lite = useLiveQuery(() => getSetting('lite', false), [])
+  const sync = useSyncStatus()
+  const [sb, setSb] = useState({ url: '', key: '' })
+  const [sbMsg, setSbMsg] = useState('')
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    getConfig().then(setSb)
+  }, [])
+
+  async function saveSupabase() {
+    const url = sb.url.trim().replace(/\/+$/, '')
+    const key = sb.key.trim()
+    if (!url || !key) {
+      await setSetting('sbUrl', '')
+      await setSetting('sbKey', '')
+      setSbMsg('ปิดการซิงค์แล้ว')
+      syncNow()
+      return
+    }
+    setSbMsg('กำลังทดสอบ…')
+    const err = await testConnection(url, key)
+    if (err) return setSbMsg(err)
+    const changed = url !== (await getSetting('sbUrl', ''))
+    await setSetting('sbUrl', url)
+    await setSetting('sbKey', key)
+    if (changed) await resetSyncCursor()
+    setSbMsg('เชื่อมต่อสำเร็จ กำลังซิงค์…')
+    await syncNow()
+    setSbMsg('')
+  }
+
+  async function copySetupLink() {
+    const base = location.href.split('#')[0]
+    const link = `${base}#/setup?u=${encodeURIComponent(sb.url.trim())}&k=${encodeURIComponent(sb.key.trim())}`
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      window.prompt('คัดลอกลิงก์นี้', link)
+    }
+  }
+
   const counts = useLiveQuery(async () => ({ logs: await db.logs.count(), photos: await db.photos.count(), machines: await db.machines.count() }), [])
 
   useEffect(() => {
@@ -39,6 +83,33 @@ export default function Settings() {
       <PageHeader title="ตั้งค่า / Export" sub={counts ? `ในเครื่องนี้: ${counts.logs} บันทึก · ${counts.photos} รูป · ${counts.machines} เครื่องจักร` : ''} />
 
       <section className="card glass">
+        <div className="row between">
+          <h2>ฐานข้อมูลออนไลน์ (Supabase)</h2>
+          <span className={'pill ' + (sync.state === 'idle' ? 'st-closed' : sync.state === 'error' ? 'sev-line' : sync.state === 'syncing' ? 'st-progress' : '')}>{sync.state === 'off' ? 'ยังไม่เชื่อม' : sync.message}</span>
+        </div>
+        <div className="sub">
+          ข้อมูลและรูปบันทึกในเครื่องก่อนเสมอ (ใช้ offline ได้) แล้วซิงค์ขึ้น Supabase อัตโนมัติเมื่อมีเน็ต ทุกเครื่องที่ใส่ค่าเดียวกันจะเห็นข้อมูลชุดเดียวกัน
+          ตั้งค่าครั้งแรก: สร้างโปรเจคที่ supabase.com แล้วรันไฟล์ <a href="https://github.com/koonjae141/robot-problem-log/blob/main/supabase/schema.sql" target="_blank" rel="noreferrer">supabase/schema.sql</a> ใน SQL Editor จากนั้นคัดลอก Project URL และ anon public key จาก Project Settings → API มาใส่ด้านล่าง
+        </div>
+        <Field label="Project URL">
+          <input className="input" inputMode="url" autoComplete="off" value={sb.url} onChange={(e) => setSb({ ...sb, url: e.target.value })} placeholder="https://xxxx.supabase.co" />
+        </Field>
+        <Field label="anon public key">
+          <input className="input" autoComplete="off" value={sb.key} onChange={(e) => setSb({ ...sb, key: e.target.value })} placeholder="eyJhbGciOi…" />
+        </Field>
+        {sbMsg && <div role="status" className={sbMsg.startsWith('เชื่อม') || sbMsg.startsWith('กำลัง') || sbMsg.startsWith('ปิด') ? 'sub' : 'err'}>{sbMsg}</div>}
+        <div className="row">
+          <button type="button" className="btn primary" onClick={saveSupabase}>ทดสอบและบันทึก</button>
+          <button type="button" className="btn" disabled={sync.state === 'off'} onClick={() => syncNow()}>ซิงค์ตอนนี้</button>
+          <button type="button" className="btn" disabled={sync.state === 'off' || !sb.url} onClick={copySetupLink}>{copied ? 'คัดลอกแล้ว ✓' : 'คัดลอกลิงก์ตั้งค่าเครื่องอื่น'}</button>
+        </div>
+        <div className="sub">
+          รอส่งขึ้น Supabase: {sync.pending} รายการ · ลิงก์ตั้งค่ามี key อยู่ในลิงก์ ส่งเฉพาะในทีม ·{' '}
+          <button type="button" className="linkbtn" disabled={sync.state === 'off'} onClick={async () => { await resetSyncCursor(); syncNow() }}>ดึงข้อมูลทั้งหมดใหม่</button>
+        </div>
+      </section>
+
+      <section className="card glass">
         <h2>ส่งออกรายงาน</h2>
         <div className="sub">ไฟล์ .xlsx เปิดใน Excel 2013 ได้ มีชีต Problem_Log, Machine_Master, Part_Master, Program_Master (รูปไม่รวมในไฟล์ Excel)</div>
         <button type="button" className="btn primary" disabled={!!busy} onClick={() => run('กำลังสร้างไฟล์ Excel…', () => exportExcel())}>Export Excel (.xlsx)</button>
@@ -47,7 +118,7 @@ export default function Settings() {
       <section className="card glass">
         <h2>Backup และย้ายข้อมูลข้ามเครื่อง</h2>
         <div className="sub">
-          ข้อมูลและรูปเก็บอยู่ในเบราว์เซอร์ของเครื่องนี้เท่านั้น ถ้าล้างข้อมูลเบราว์เซอร์หรือลบแอป ข้อมูลจะหาย ควรกด Backup เป็นประจำ (เช่น ทุกสิ้นสัปดาห์) แล้วเก็บไฟล์ไว้ใน Drive หรือคอมพิวเตอร์
+          ถ้ายังไม่เชื่อม Supabase ข้อมูลและรูปจะอยู่ในเครื่องนี้เท่านั้น ล้างข้อมูลเบราว์เซอร์แล้วจะหาย ควรกด Backup เป็นประจำ ไฟล์ Backup ยังใช้ย้ายข้อมูลหรือเก็บสำรองได้แม้เชื่อม Supabase แล้ว
         </div>
         <div className="row">
           <button type="button" className="btn primary" disabled={!!busy} onClick={() => run('กำลังสร้าง backup…', (p) => exportBackup(p))}>ดาวน์โหลด Backup (.json)</button>

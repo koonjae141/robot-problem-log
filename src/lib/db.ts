@@ -92,6 +92,23 @@ export interface Setting {
   value: unknown
 }
 
+/** Sync bookkeeping, present on every synced row. _dirty 1 = changed here, not yet pushed. _rs = remote sequence it came from. */
+export interface SyncMeta {
+  _dirty?: number
+  _u?: number
+  _rs?: number
+}
+
+export interface Tombstone {
+  key: string
+  kind: SyncKind
+  id: string
+  at: number
+}
+
+export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting'
+export const SHARED_SETTINGS = ['categories', 'lines']
+
 export const db = new Dexie('robot-problem-log') as Dexie & {
   machines: EntityTable<Machine, 'id'>
   parts: EntityTable<Part, 'id'>
@@ -99,6 +116,7 @@ export const db = new Dexie('robot-problem-log') as Dexie & {
   logs: EntityTable<ProblemLog, 'id'>
   photos: EntityTable<Photo, 'id'>
   settings: EntityTable<Setting, 'key'>
+  tombstones: EntityTable<Tombstone, 'key'>
 }
 
 db.version(1).stores({
@@ -110,24 +128,87 @@ db.version(1).stores({
   settings: 'key',
 })
 
+db.version(2).stores({
+  machines: 'id, code, line, _dirty',
+  parts: 'id, model, _dirty',
+  programs: 'id, model, [model+main+sub], _dirty',
+  logs: 'id, logNo, machineId, status, foundAt, createdAt, category, _dirty',
+  photos: 'id, [ownerType+ownerId], ownerId, ownerType, _dirty',
+  settings: 'key, _dirty',
+  tombstones: 'key',
+}).upgrade(async (tx) => {
+  // rows saved before sync existed: mark them so the first sync uploads them
+  const now = Date.now()
+  for (const name of ['machines', 'parts', 'programs', 'logs', 'photos', 'settings']) {
+    await tx.table(name).toCollection().modify((r: Record<string, unknown>) => {
+      r._dirty = 1
+      r._u = Number(r.updatedAt ?? r.createdAt ?? now) || now
+    })
+  }
+})
+
+export const SYNC_TABLES: [SyncKind, string][] = [
+  ['machine', 'machines'],
+  ['part', 'parts'],
+  ['program', 'programs'],
+  ['log', 'logs'],
+  ['photo', 'photos'],
+  ['setting', 'settings'],
+]
+
+function notifyLocalChange() {
+  setTimeout(() => window.dispatchEvent(new Event('local-change')), 0)
+}
+
+// Every local change marks the row dirty so the sync engine pushes it.
+// Rows written by the sync engine carry _rs (remote sequence) and stay clean.
+for (const [kind, name] of SYNC_TABLES) {
+  const t = db.table(name)
+  // device-only settings (sync cursor, user name…) never wake the sync engine
+  const shared = (pk: unknown) => kind !== 'setting' || SHARED_SETTINGS.includes(String(pk))
+  t.hook('creating', (pk, obj) => {
+    if (obj._rs === undefined) {
+      obj._dirty = 1
+      obj._u = obj._u ?? Date.now()
+      if (shared(pk ?? obj.key)) notifyLocalChange()
+    } else obj._dirty = 0
+  })
+  t.hook('updating', (mods, pk) => {
+    if (Object.prototype.hasOwnProperty.call(mods, '_rs')) return { _dirty: 0 }
+    if (shared(pk)) notifyLocalChange()
+    return { _dirty: 1, _u: Date.now() }
+  })
+}
+
+/** Delete a synced row and leave a tombstone so the delete reaches other devices. */
+export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' | 'programs' | 'logs' | 'photos', id: string) {
+  await db.transaction('rw', db.table(table), db.tombstones, async () => {
+    await db.table(table).delete(id)
+    await db.tombstones.put({ key: `${kind}:${id}`, kind, id, at: Date.now() })
+  })
+  window.dispatchEvent(new Event('local-change'))
+}
+
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
 
+// Seed rows use fixed ids and a very old timestamp, so every device agrees on them
+// and anything already in Supabase wins over a fresh install.
 db.on('populate', async (tx) => {
-  const now = Date.now()
+  const t = { createdAt: 0, updatedAt: 0, _u: 1 }
   await tx.table('machines').bulkAdd([
-    { id: uid(), code: 'AL3', name: 'Robot cell AL3', line: 'AL3', brand: '', robotModel: '', location: '', models: ['L-336S-1'], active: true, note: '', createdAt: now, updatedAt: now },
-    { id: uid(), code: 'ZN4', name: 'Robot cell ZN4', line: 'ZN4', brand: '', robotModel: '', location: '', models: [], active: true, note: '', createdAt: now, updatedAt: now },
+    { id: 'm-AL3', code: 'AL3', name: 'Robot cell AL3', line: 'AL3', brand: '', robotModel: '', location: '', models: ['L-336S-1'], active: true, note: '', ...t },
+    { id: 'm-ZN4', code: 'ZN4', name: 'Robot cell ZN4', line: 'ZN4', brand: '', robotModel: '', location: '', models: [], active: true, note: '', ...t },
   ])
-  await tx.table('parts').bulkAdd([{ id: uid(), model: 'L-336S-1', material: 'Aluminium' }])
+  await tx.table('parts').bulkAdd([{ id: 'p-L-336S-1', model: 'L-336S-1', material: 'Aluminium', _u: 1 }])
   await tx.table('programs').bulkAdd([
-    { id: uid(), model: 'L-336S-1', main: '6', sub: '60', description: 'pick to jig' },
-    { id: uid(), model: 'L-336S-1', main: '6', sub: '61', description: 'pick to trim' },
-    { id: uid(), model: 'L-336S-1', main: '6', sub: '1101', description: 'Sequence start' },
+    { id: 'g-L-336S-1-6-60', model: 'L-336S-1', main: '6', sub: '60', description: 'pick to jig', _u: 1 },
+    { id: 'g-L-336S-1-6-61', model: 'L-336S-1', main: '6', sub: '61', description: 'pick to trim', _u: 1 },
+    { id: 'g-L-336S-1-6-1101', model: 'L-336S-1', main: '6', sub: '1101', description: 'Sequence start', _u: 1 },
   ])
   await tx.table('settings').bulkAdd([
-    { key: 'categories', value: DEFAULT_CATEGORIES },
-    { key: 'lines', value: ['AL3', 'ZN4'] },
+    { key: 'categories', value: DEFAULT_CATEGORIES, _u: 1 },
+    { key: 'lines', value: ['AL3', 'ZN4'], _u: 1 },
     { key: 'userName', value: '' },
     { key: 'deviceTag', value: '' },
   ])
