@@ -145,11 +145,23 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
     const machineIdMap = new Map<string, string>()
     const existingMachines = await db.machines.toArray()
     for (const m of data.machines as Machine[]) {
-      const same = existingMachines.find((e) => e.code.toLowerCase() === m.code.toLowerCase())
-      if (same && same.id !== m.id) {
-        machineIdMap.set(m.id, same.id)
-        await db.machines.update(same.id, { models: Array.from(new Set([...same.models, ...m.models])) })
+      const same = existingMachines.find((e) => e.id === m.id) ?? existingMachines.find((e) => e.code.toLowerCase() === m.code.toLowerCase())
+      if (same) {
+        // keep what this device already has; only add models (and fill blanks)
+        if (same.id !== m.id) machineIdMap.set(m.id, same.id)
+        const fill: Partial<Machine> = { models: Array.from(new Set([...same.models, ...m.models])) }
+        for (const k of ['name', 'line', 'brand', 'robotModel', 'location', 'note'] as const) if (!same[k] && m[k]) fill[k] = m[k]
+        await db.machines.update(same.id, fill)
       } else await db.machines.put(m)
+    }
+    // shared lists (categories, lines): union, never drop what this device has
+    for (const st of (data.settings ?? []) as Setting[]) {
+      if (st.key !== 'categories' && st.key !== 'lines') continue
+      const cur = await db.settings.get(st.key)
+      const a = Array.isArray(cur?.value) ? (cur!.value as string[]) : []
+      const b = Array.isArray(st.value) ? (st.value as string[]) : []
+      const merged = Array.from(new Set([...a, ...b]))
+      if (merged.length !== a.length) await db.settings.put({ key: st.key, value: merged })
     }
     const parts = await db.parts.toArray()
     for (const p of data.parts as Part[]) if (!parts.some((e) => e.model === p.model)) await db.parts.put(p)
