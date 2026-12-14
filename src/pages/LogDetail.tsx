@@ -1,0 +1,136 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Lightbox, PhotoTile } from '../components/Photos'
+import { PageHeader, Sheet, useToast } from '../components/ui'
+import { db, STATUSES, type Photo, type Status } from '../lib/db'
+import { fmtDate, fmtDateTime, statusClass } from '../lib/format'
+
+export default function LogDetail() {
+  const { id } = useParams()
+  const nav = useNavigate()
+  const toast = useToast()
+  const log = useLiveQuery(() => db.logs.get(id!), [id])
+  const machine = useLiveQuery(async () => (log ? db.machines.get(log.machineId) : undefined), [log?.machineId])
+  const photos = useLiveQuery(() => db.photos.where('[ownerType+ownerId]').equals(['log', id!]).sortBy('createdAt'), [id])
+  const [open, setOpen] = useState<Photo | null>(null)
+  const [confirmDel, setConfirmDel] = useState(false)
+
+  if (log === undefined) return null
+  if (log === null || !log) return <div className="empty glass">ไม่พบบันทึกนี้ <Link to="/logs">กลับไปรายการ</Link></div>
+
+  const before = (photos ?? []).filter((p) => p.tag === 'before')
+  const after = (photos ?? []).filter((p) => p.tag === 'after')
+  const others = (photos ?? []).filter((p) => p.tag !== 'before' && p.tag !== 'after')
+
+  async function quickStatus(s: Status) {
+    if (!log) return
+    if (s === 'Closed') {
+      nav(`/logs/${log.id}/edit`)
+      toast('ใส่ Root Cause, Corrective Action และผล OK/NG ก่อนปิดงาน')
+      return
+    }
+    await db.logs.update(log.id, { status: s, updatedAt: Date.now(), closedAt: null, history: [...log.history, { at: Date.now(), by: log.reporter || 'ไม่ระบุ', text: `สถานะ ${log.status} → ${s}` }] })
+    toast(`เปลี่ยนสถานะเป็น ${s}`)
+  }
+
+  async function remove() {
+    await db.transaction('rw', db.logs, db.photos, async () => {
+      await db.photos.where('[ownerType+ownerId]').equals(['log', log!.id]).delete()
+      await db.logs.delete(log!.id)
+    })
+    toast('ลบแล้ว')
+    nav('/logs', { replace: true })
+  }
+
+  return (
+    <div className="page">
+      <PageHeader
+        back
+        title={log.logNo}
+        sub={<span className="row" style={{ gap: 8 }}><span className={'pill ' + statusClass(log.status)}>{log.status}</span>{log.evaluation && <span className={'pill ' + (log.evaluation === 'OK' ? 'st-closed' : 'sev-line')}>{log.evaluation}</span>}{log.severity === 'Line Stop' && <span className="pill sev-line">Line Stop</span>}</span>}
+        actions={<Link className="btn primary" to={`/logs/${log.id}/edit`}>แก้ไข</Link>}
+      />
+
+      <section className="card glass">
+        <h2>อาการที่พบ</h2>
+        <div style={{ whiteSpace: 'pre-wrap', fontSize: 16 }}>{log.symptom}</div>
+        <dl className="dl">
+          <dt>พบเมื่อ</dt><dd>{fmtDateTime(log.foundAt)} · กะ {log.shift}</dd>
+          <dt>เครื่องจักร</dt><dd>{machine ? `${machine.code} · ${machine.name}` : '-'}</dd>
+          <dt>Model</dt><dd>{log.model} {log.material && <span className="muted">({log.material})</span>}</dd>
+          <dt>Program</dt><dd>{log.mainProgram || '-'} / {log.subProgram || '-'}</dd>
+          <dt>หมวด</dt><dd>{log.category} · {log.severity}</dd>
+          <dt>Downtime</dt><dd>{log.downtimeMin != null ? `${log.downtimeMin} นาที` : '-'}</dd>
+          <dt>Alarm</dt><dd>{log.alarmCode || '-'}</dd>
+          <dt>ผู้บันทึก</dt><dd>{log.reporter || '-'}</dd>
+        </dl>
+      </section>
+
+      <section className="card glass">
+        <h2>รูปภาพ ({photos?.length ?? 0})</h2>
+        {(photos?.length ?? 0) === 0 ? (
+          <div className="empty">ยังไม่มีรูป <Link to={`/logs/${log.id}/edit`}>เพิ่มรูป</Link></div>
+        ) : (
+          <>
+            <div className="ba">
+              <div>
+                <h3 style={{ color: 'var(--amber)' }}>ก่อนแก้</h3>
+                <div className="photos">{before.map((p) => <PhotoTile key={p.id} p={p} onClick={() => setOpen(p)} />)}</div>
+                {!before.length && <div className="sub">—</div>}
+              </div>
+              <div>
+                <h3 style={{ color: 'var(--mint)' }}>หลังแก้</h3>
+                <div className="photos">{after.map((p) => <PhotoTile key={p.id} p={p} onClick={() => setOpen(p)} />)}</div>
+                {!after.length && <div className="sub">—</div>}
+              </div>
+            </div>
+            {others.length > 0 && <div className="photos">{others.map((p) => <PhotoTile key={p.id} p={p} onClick={() => setOpen(p)} />)}</div>}
+          </>
+        )}
+      </section>
+
+      <section className="card glass">
+        <h2>การแก้ไข</h2>
+        <dl className="dl">
+          <dt>Root Cause</dt><dd>{log.rootCause || '-'}</dd>
+          <dt>Corrective</dt><dd>{log.correctiveAction || '-'}</dd>
+          <dt>Preventive</dt><dd>{log.preventiveAction || '-'}</dd>
+          <dt>ผู้รับผิดชอบ</dt><dd>{log.assignee || '-'}</dd>
+          <dt>กำหนดเสร็จ</dt><dd>{log.dueDate ? fmtDate(log.dueDate) : '-'}</dd>
+          <dt>เสร็จจริง</dt><dd>{log.completedDate ? fmtDate(log.completedDate) : '-'}</dd>
+        </dl>
+        <div className="chips" aria-label="เปลี่ยนสถานะ">
+          {STATUSES.filter((s) => s !== log.status).map((s) => (
+            <button key={s} type="button" className="chip" onClick={() => quickStatus(s)}>→ {s}</button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card glass">
+        <h2>ประวัติ</h2>
+        <div className="list">
+          {[...log.history].reverse().map((h, i) => (
+            <div key={i} className="row" style={{ alignItems: 'flex-start', gap: 12, fontSize: 14 }}>
+              <span className="muted" style={{ minWidth: 128 }}>{fmtDateTime(new Date(h.at).toISOString())}</span>
+              <span style={{ flex: 1 }}>{h.text} <span className="muted">· {h.by}</span></span>
+            </div>
+          ))}
+        </div>
+        <button type="button" className="btn danger small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>ลบบันทึกนี้</button>
+      </section>
+
+      {open && <Lightbox blob={open.blob} caption={open.caption} onClose={() => setOpen(null)} />}
+      {confirmDel && (
+        <Sheet onClose={() => setConfirmDel(false)} label="ยืนยันการลบ">
+          <h2>ลบ {log.logNo}?</h2>
+          <div className="muted">ข้อมูลและรูปของบันทึกนี้จะถูกลบจากเครื่องนี้ และกู้คืนไม่ได้ ยกเว้นมีไฟล์ backup</div>
+          <div className="row">
+            <button type="button" className="btn" style={{ flex: 1 }} onClick={() => setConfirmDel(false)}>ยกเลิก</button>
+            <button type="button" className="btn danger" style={{ flex: 1 }} onClick={remove}>ลบ</button>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  )
+}

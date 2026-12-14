@@ -1,0 +1,169 @@
+import { db, type Machine, type Part, type Photo, type ProblemLog, type Program, type Setting } from './db'
+import { blobToDataURL, dataURLToBlob } from './image'
+import { fmtDate, fmtDateTime } from './format'
+
+function download(blob: Blob, name: string) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+const stamp = () => {
+  const d = new Date()
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** Excel file (.xlsx) that opens in Excel 2013. Same columns as the old 1_Problem_Log sheet plus the new fields. */
+export async function exportExcel() {
+  const XLSX = await import('xlsx')
+  const [logs, machines, parts, programs, photos] = await Promise.all([
+    db.logs.orderBy('foundAt').reverse().toArray(),
+    db.machines.toArray(),
+    db.parts.toArray(),
+    db.programs.toArray(),
+    db.photos.orderBy('ownerId').keys(),
+  ])
+  const mName = new Map(machines.map((m) => [m.id, m.code]))
+  const photoCount = new Map<string, number>()
+  for (const k of photos) photoCount.set(String(k), (photoCount.get(String(k)) ?? 0) + 1)
+
+  const logRows = logs.map((l) => ({
+    'Log No.': l.logNo,
+    Date: fmtDateTime(l.foundAt),
+    Shift: l.shift,
+    'Machine Line': mName.get(l.machineId) ?? '',
+    'Model Name': l.model,
+    Material: l.material,
+    'Main Program': l.mainProgram,
+    'Sub Program': l.subProgram,
+    Category: l.category,
+    Severity: l.severity,
+    'Downtime (min)': l.downtimeMin ?? '',
+    'Alarm Code': l.alarmCode,
+    'Issue Found': l.symptom,
+    'Root Cause': l.rootCause,
+    'Corrective Action': l.correctiveAction,
+    'Assigned To': l.assignee,
+    'Due Date': l.dueDate ? fmtDate(l.dueDate) : '',
+    'Completion Date': l.completedDate ? fmtDate(l.completedDate) : '',
+    'Preventive Action': l.preventiveAction,
+    Status: l.status,
+    Evaluation: l.evaluation,
+    Photos: photoCount.get(l.id) ?? 0,
+    Reporter: l.reporter,
+  }))
+  const wb = XLSX.utils.book_new()
+  const ws = XLSX.utils.json_to_sheet(logRows)
+  ws['!cols'] = Object.keys(logRows[0] ?? { a: 1 }).map((k) => ({ wch: Math.max(10, Math.min(40, k.length + 4)) }))
+  if (logRows.length) ws['!autofilter'] = { ref: ws['!ref']! }
+  XLSX.utils.book_append_sheet(wb, ws, 'Problem_Log')
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      machines.map((m) => ({ Code: m.code, Name: m.name, Line: m.line, Brand: m.brand, Model: m.robotModel, Location: m.location, Parts: m.models.join(', '), Active: m.active ? 'Yes' : 'No' })),
+    ),
+    'Machine_Master',
+  )
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(parts.map((p) => ({ 'Model Name': p.model, Material: p.material }))), 'Part_Master')
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(programs.map((p) => ({ Model: p.model, 'Main Prog': p.main, 'Sub Prog': p.sub, Description: p.description }))),
+    'Program_Master',
+  )
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
+  download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Robot_Problem_Log_${stamp()}.xlsx`)
+}
+
+interface BackupFile {
+  app: 'robot-problem-log'
+  version: 1
+  exportedAt: string
+  machines: unknown[]
+  parts: unknown[]
+  programs: unknown[]
+  logs: unknown[]
+  settings: unknown[]
+  photos: (Omit<Photo, 'blob' | 'thumb'> & { blob: string; thumb: string })[]
+}
+
+/** Full backup (data + photos) as one .json file, to move data to another phone or tablet. */
+export async function exportBackup(onProgress?: (msg: string) => void) {
+  const [machines, parts, programs, logs, settings, photos] = await Promise.all([
+    db.machines.toArray(),
+    db.parts.toArray(),
+    db.programs.toArray(),
+    db.logs.toArray(),
+    db.settings.toArray(),
+    db.photos.toArray(),
+  ])
+  const outPhotos: BackupFile['photos'] = []
+  for (let i = 0; i < photos.length; i++) {
+    onProgress?.(`กำลังแปลงรูป ${i + 1}/${photos.length}`)
+    const p = photos[i]
+    outPhotos.push({ ...p, blob: await blobToDataURL(p.blob), thumb: await blobToDataURL(p.thumb) })
+  }
+  const data: BackupFile = {
+    app: 'robot-problem-log',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    machines,
+    parts,
+    programs,
+    logs,
+    settings,
+    photos: outPhotos,
+  }
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `RobotLog_Backup_${stamp()}.json`)
+}
+
+/** mode 'replace' wipes this device first; 'merge' adds/updates by id. */
+export async function importBackup(file: File, mode: 'replace' | 'merge', onProgress?: (msg: string) => void) {
+  const data = JSON.parse(await file.text()) as BackupFile
+  if (data.app !== 'robot-problem-log') throw new Error('ไฟล์นี้ไม่ใช่ backup ของ Robot Problem Log')
+  const photos: Photo[] = []
+  for (let i = 0; i < data.photos.length; i++) {
+    onProgress?.(`กำลังนำเข้ารูป ${i + 1}/${data.photos.length}`)
+    const p = data.photos[i]
+    photos.push({ ...p, blob: await dataURLToBlob(p.blob), thumb: await dataURLToBlob(p.thumb) } as Photo)
+  }
+  await db.transaction('rw', [db.machines, db.parts, db.programs, db.logs, db.settings, db.photos], async () => {
+    if (mode === 'replace') {
+      await Promise.all([db.machines.clear(), db.parts.clear(), db.programs.clear(), db.logs.clear(), db.settings.clear(), db.photos.clear()])
+      await db.machines.bulkPut(data.machines as Machine[])
+      await db.parts.bulkPut(data.parts as Part[])
+      await db.programs.bulkPut(data.programs as Program[])
+      await db.logs.bulkPut(data.logs as ProblemLog[])
+      await db.settings.bulkPut(data.settings as Setting[])
+      await db.photos.bulkPut(photos)
+      return
+    }
+    // merge: match masters by their business key so two devices don't end up with two "AL3"
+    const machineIdMap = new Map<string, string>()
+    const existingMachines = await db.machines.toArray()
+    for (const m of data.machines as Machine[]) {
+      const same = existingMachines.find((e) => e.code.toLowerCase() === m.code.toLowerCase())
+      if (same && same.id !== m.id) {
+        machineIdMap.set(m.id, same.id)
+        await db.machines.update(same.id, { models: Array.from(new Set([...same.models, ...m.models])) })
+      } else await db.machines.put(m)
+    }
+    const parts = await db.parts.toArray()
+    for (const p of data.parts as Part[]) if (!parts.some((e) => e.model === p.model)) await db.parts.put(p)
+    const progs = await db.programs.toArray()
+    for (const p of data.programs as Program[])
+      if (!progs.some((e) => e.model === p.model && e.main === p.main && e.sub === p.sub)) await db.programs.put(p)
+    for (const l of data.logs as ProblemLog[]) {
+      const cur = await db.logs.get(l.id)
+      if (cur && cur.updatedAt >= l.updatedAt) continue
+      await db.logs.put({ ...l, machineId: machineIdMap.get(l.machineId) ?? l.machineId })
+    }
+    for (const ph of photos) {
+      const ownerId = ph.ownerType === 'machine' ? machineIdMap.get(ph.ownerId) ?? ph.ownerId : ph.ownerId
+      await db.photos.put({ ...ph, ownerId })
+    }
+  })
+}
