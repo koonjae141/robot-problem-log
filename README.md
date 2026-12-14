@@ -1,4 +1,4 @@
-# Robot Problem Log
+# Robot Problem Log (Log-Problem)
 
 Web app (PWA) for logging robot problems on the Die Casting line (AL3 / ZN4), for phones and tablets.
 UI in a "liquid glass" style. Successor to the Excel 2013 `.xlsm` Robot Gripping Problem Log.
