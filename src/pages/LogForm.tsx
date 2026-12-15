@@ -2,12 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Combo } from '../components/Combo'
-import { StatusSlider } from '../components/StatusSlider'
+import { LiquidSeg, StatusSlider } from '../components/StatusSlider'
 import { PhotoPicker, type DraftPhoto } from '../components/Photos'
 import { Chips, Field, Group, PageHeader, useToast } from '../components/ui'
 import { db, DEFAULT_CATEGORIES, DEFAULT_MACHINE_TYPES, getSetting, isRobot, nextLogNo, REPORTER_DEFAULT, setSetting, SEVERITIES, SHIFTS, STATUSES, uid, type Evaluation, type ProblemLog, type Severity, type Status } from '../lib/db'
 import { guessShift, nowLocalInput } from '../lib/format'
 import { loadDraftPhotos, saveDraftPhotos } from '../lib/photos'
+
+const SEV_TINT: Record<string, string> = { Low: '94,200,190', Medium: '96,165,250', High: '245,160,70', 'Line Stop': '255,84,84' }
 
 type Form = Omit<ProblemLog, 'id' | 'logNo' | 'createdAt' | 'updatedAt' | 'closedAt' | 'history'>
 
@@ -213,11 +215,7 @@ export default function LogForm() {
             <input className="input" type="datetime-local" value={f.foundAt} onChange={(e) => set('foundAt', e.target.value)} />
           </Field>
           <Group label="กะ">
-            <div className="seg">
-              {SHIFTS.map((s) => (
-                <button key={s} type="button" className={f.shift === s ? 'on' : ''} onClick={() => set('shift', s)}>{s}</button>
-              ))}
-            </div>
+            <LiquidSeg compact label="กะ" value={f.shift} onChange={(v) => set('shift', v)} options={SHIFTS.map((s) => ({ value: s, label: s === 'Day' ? '☀ Day' : '☾ Night', tint: s === 'Day' ? '245,192,96' : '120,130,235' }))} />
           </Group>
         </div>
         <Field label="เครื่องจักร (พิมพ์หรือเลือก)" required error={errors.machineId}>
@@ -307,11 +305,7 @@ export default function LogForm() {
           </div>
         </Group>
         <Group label="ความรุนแรง" required>
-          <div className="seg">
-            {SEVERITIES.map((s) => (
-              <button key={s} type="button" className={(f.severity === s ? 'on' : '') + (s === 'Line Stop' ? ' warn' : '')} onClick={() => set('severity', s as Severity)}>{s}</button>
-            ))}
-          </div>
+          <LiquidSeg compact label="ความรุนแรง" value={f.severity} onChange={(v) => set('severity', v as Severity)} options={SEVERITIES.map((s) => ({ value: s, label: s, tint: SEV_TINT[s] }))} />
         </Group>
         <div className="grid2">
           <Field label="Downtime (นาที)">
@@ -359,11 +353,11 @@ export default function LogForm() {
         </Group>
         <div className="grid2">
           <Group label="ผลประเมิน (Evaluation)" required={f.status === 'Closed'} error={errors.evaluation}>
-            <div className="seg">
-              {(['', 'OK', 'NG'] as Evaluation[]).map((v) => (
-                <button key={v || 'none'} type="button" className={f.evaluation === v ? 'on' : ''} onClick={() => set('evaluation', v)}>{v || '—'}</button>
-              ))}
-            </div>
+            <LiquidSeg compact label="ผลประเมิน" value={f.evaluation} onChange={(v) => set('evaluation', v as Evaluation)} options={[
+              { value: '', label: '—', tint: '150,166,184' },
+              { value: 'OK', label: '✓ OK', tint: '52,211,120' },
+              { value: 'NG', label: '✕ NG', tint: '255,84,84' },
+            ]} />
           </Group>
           <Field label="วันที่เสร็จจริง">
             <input className="input" type="date" value={f.completedDate} onChange={(e) => set('completedDate', e.target.value)} />

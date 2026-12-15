@@ -9,3 +9,5 @@ export const IconGear = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P
 export const IconBack = () => (<svg viewBox="0 0 24 24" aria-hidden="true" width="20" height="20" {...P}><path d="M15 5l-7 7 7 7" /></svg>)
 export const IconCamera = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>)
 export const IconSearch = () => (<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" {...P}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>)
+export const IconCalendar = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M7 14h4M7 17h7" /></svg>)
+export const IconLadder = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><path d="M3 4v16M21 4v16M3 8h4M9 6v4M12 6v4M15 8h3M18 8a1.5 1.5 0 1 0 0 .01M3 16h6M11 14v4M13 16h5" /></svg>)

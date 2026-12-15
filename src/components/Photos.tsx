@@ -16,7 +16,7 @@ export interface DraftPhoto {
   removed?: boolean
 }
 
-export const TAG_LABEL: Record<PhotoTag, string> = { before: 'ก่อนแก้', after: 'หลังแก้', machine: 'เครื่อง', other: 'อื่นๆ' }
+export const TAG_LABEL: Record<PhotoTag, string> = { before: 'ก่อนแก้', after: 'หลังแก้', machine: 'เครื่อง', other: 'อื่นๆ', file: 'ไฟล์' }
 
 export function Thumb({ blob, alt, className }: { blob?: Blob; alt: string; className?: string }) {
   const url = useBlobUrl(blob)

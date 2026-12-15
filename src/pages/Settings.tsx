@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { IconDb, IconLadder, IconRobot } from '../components/Icons'
 import { Field, PageHeader, Sheet, useToast } from '../components/ui'
 import { exportBackup, exportExcel, importBackup } from '../lib/backup'
 import { db, getSetting, setSetting } from '../lib/db'
@@ -98,6 +99,12 @@ export default function Settings() {
   return (
     <div className="page">
       <PageHeader title="ตั้งค่า / Export" sub={counts ? `ในเครื่องนี้: ${counts.logs} บันทึก · ${counts.photos} รูป · ${counts.machines} เครื่องจักร` : ''} />
+
+      <nav className="quick" aria-label="เมนูอื่นๆ">
+        <Link className="quick-item glass" to="/machines"><IconRobot /><span>เครื่องจักร</span></Link>
+        <Link className="quick-item glass" to="/plc"><IconLadder /><span>PLC Ladder</span></Link>
+        <Link className="quick-item glass" to="/master"><IconDb /><span>Master Data</span></Link>
+      </nav>
 
       <section className="card glass">
         <div className="row between">

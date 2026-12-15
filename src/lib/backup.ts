@@ -1,4 +1,4 @@
-import { db, type Machine, type Part, type Photo, type ProblemLog, type Program, type Setting } from './db'
+import { db, type Machine, type Part, type Photo, type Plan, type ProblemLog, type Program, type Setting } from './db'
 import { blobToDataURL, dataURLToBlob } from './image'
 import { fmtDate, fmtDateTime } from './format'
 
@@ -88,6 +88,7 @@ interface BackupFile {
   logs: unknown[]
   settings: unknown[]
   photos: (Omit<Photo, 'blob' | 'thumb'> & { blob: string; thumb: string })[]
+  plans?: unknown[]
 }
 
 /** Full backup (data + photos) as one .json file, to move data to another phone or tablet. */
@@ -100,6 +101,7 @@ export async function exportBackup(onProgress?: (msg: string) => void) {
     db.settings.toArray(),
     db.photos.toArray(),
   ])
+  const plans = await db.plans.toArray()
   const outPhotos: BackupFile['photos'] = []
   for (let i = 0; i < photos.length; i++) {
     onProgress?.(`กำลังแปลงรูป ${i + 1}/${photos.length}`)
@@ -116,6 +118,7 @@ export async function exportBackup(onProgress?: (msg: string) => void) {
     logs,
     settings,
     photos: outPhotos,
+    plans,
   }
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `RobotLog_Backup_${stamp()}.json`)
 }
@@ -130,7 +133,7 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
     const p = data.photos[i]
     photos.push({ ...p, blob: await dataURLToBlob(p.blob), thumb: await dataURLToBlob(p.thumb) } as Photo)
   }
-  await db.transaction('rw', [db.machines, db.parts, db.programs, db.logs, db.settings, db.photos], async () => {
+  await db.transaction('rw', [db.machines, db.parts, db.programs, db.logs, db.settings, db.photos, db.plans], async () => {
     if (mode === 'replace') {
       await Promise.all([db.machines.clear(), db.parts.clear(), db.programs.clear(), db.logs.clear(), db.settings.clear(), db.photos.clear()])
       await db.machines.bulkPut(data.machines as Machine[])
@@ -139,6 +142,7 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
       await db.logs.bulkPut(data.logs as ProblemLog[])
       await db.settings.bulkPut(data.settings as Setting[])
       await db.photos.bulkPut(photos)
+      if (data.plans) await db.plans.bulkPut(data.plans as Plan[])
       return
     }
     // merge: match masters by their business key so two devices don't end up with two "AL3"
@@ -172,6 +176,10 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
       const cur = await db.logs.get(l.id)
       if (cur && cur.updatedAt >= l.updatedAt) continue
       await db.logs.put({ ...l, machineId: machineIdMap.get(l.machineId) ?? l.machineId })
+    }
+    for (const pl of (data.plans ?? []) as Plan[]) {
+      const cur = await db.plans.get(pl.id)
+      if (!cur || cur.updatedAt < pl.updatedAt) await db.plans.put(pl)
     }
     for (const ph of photos) {
       const ownerId = ph.ownerType === 'machine' ? machineIdMap.get(ph.ownerId) ?? ph.ownerId : ph.ownerId

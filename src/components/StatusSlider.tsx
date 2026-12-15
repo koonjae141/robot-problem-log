@@ -21,14 +21,27 @@ const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(pre
  * a status; on release it floats to the nearest status and settles with a little wobble.
  */
 export function StatusSlider({ value, onChange, label = 'สถานะงาน' }: { value: Status; onChange: (s: Status) => void; label?: string }) {
+  return <LiquidSeg value={value} onChange={onChange} label={label} options={STATUSES.map((s) => ({ value: s, label: s, sub: SUB[s], tint: TINT[s] }))} />
+}
+
+export interface LiquidOption<T extends string> {
+  value: T
+  label: string
+  sub?: string
+  tint: string // "r,g,b"
+}
+
+export function LiquidSeg<T extends string>({ value, onChange, label, options, compact }: { value: T; onChange: (s: T) => void; label: string; options: LiquidOption<T>[]; compact?: boolean }) {
+  const N = options.length
+  const VALS = options.map((o) => o.value)
   const track = useRef<HTMLDivElement>(null)
   const drop = useRef<HTMLDivElement>(null)
   const tail = useRef<HTMLDivElement>(null)
   const shine = useRef<HTMLDivElement>(null)
   const sim = useRef({ x: 0, v: 0, tx: 0, tailX: 0, tailV: 0, w: 0, seg: 0, drag: false, moved: false, startX: 0, grab: 0, raf: 0 })
-  const [hover, setHover] = useState<Status>(value)
+  const [hover, setHover] = useState<T>(value)
   const gooId = useId().replace(/:/g, '')
-  const idx = STATUSES.indexOf(value)
+  const idx = Math.max(0, VALS.indexOf(value))
 
   const segX = useCallback((i: number) => i * sim.current.seg, [])
 
@@ -50,7 +63,7 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
       const k = Math.max(0.35, 1 - gap / (s.seg * 2.2))
       tail.current.style.transform = `translateX(${s.tailX}px) scale(${k}, ${k})`
     }
-    const near = STATUSES[Math.max(0, Math.min(STATUSES.length - 1, Math.round(s.x / (s.seg || 1))))]
+    const near = VALS[Math.max(0, Math.min(N - 1, Math.round(s.x / (s.seg || 1))))]
     setHover((h) => (h === near ? h : near))
   }, [])
 
@@ -103,9 +116,9 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
     const measure = () => {
       const s = sim.current
       s.w = el.clientWidth
-      s.seg = (s.w - 8) / STATUSES.length
+      s.seg = (s.w - 8) / N
       for (const d of [drop.current, tail.current, shine.current]) if (d) d.style.width = `${s.seg}px`
-      goTo(STATUSES.indexOf(value), false)
+      goTo(Math.max(0, VALS.indexOf(value)), false)
     }
     measure()
     const ro = new ResizeObserver(measure)
@@ -128,12 +141,12 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
 
   function commit(i: number) {
     goTo(i)
-    const s = STATUSES[i]
+    const s = VALS[i]
     if (s !== value) onChange(s)
   }
 
   return (
-    <div className="lq" role="radiogroup" aria-label={label}>
+    <div className={'lq' + (compact ? ' compact' : '')} role="radiogroup" aria-label={label}>
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <filter id={gooId}>
           <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b" />
@@ -143,7 +156,7 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
       <div
         ref={track}
         className="lq-track"
-        style={{ ['--tint' as string]: TINT[hover] }}
+        style={{ ['--tint' as string]: options[Math.max(0, VALS.indexOf(hover))].tint, gridTemplateColumns: `repeat(${N}, 1fr)` }}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           const s = sim.current
@@ -168,8 +181,8 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
           if (!s.drag) return
           s.drag = false
           const i = s.moved
-            ? Math.max(0, Math.min(STATUSES.length - 1, Math.round(s.tx / s.seg)))
-            : Math.max(0, Math.min(STATUSES.length - 1, Math.floor(localX(e.clientX) / s.seg)))
+            ? Math.max(0, Math.min(N - 1, Math.round(s.tx / s.seg)))
+            : Math.max(0, Math.min(N - 1, Math.floor(localX(e.clientX) / s.seg)))
           commit(i)
         }}
         onPointerCancel={() => {
@@ -182,17 +195,17 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
           <div ref={drop} className="lq-blob" />
         </div>
         <div ref={shine} className="lq-shine" aria-hidden="true" />
-        {STATUSES.map((s, i) => (
+        {options.map((o, i) => (
           <button
-            key={s}
+            key={o.value || '_'}
             type="button"
             role="radio"
-            aria-checked={value === s}
-            className={'lq-opt' + (hover === s ? ' on' : '')}
+            aria-checked={value === o.value}
+            className={'lq-opt' + (hover === o.value ? ' on' : '')}
             onKeyDown={(e) => {
               if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
                 e.preventDefault()
-                commit(Math.min(i + 1, STATUSES.length - 1))
+                commit(Math.min(i + 1, N - 1))
               } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
                 e.preventDefault()
                 commit(Math.max(i - 1, 0))
@@ -203,8 +216,8 @@ export function StatusSlider({ value, onChange, label = 'สถานะงา�
               if (e.detail === 0) commit(i)
             }}
           >
-            <b>{s}</b>
-            <small>{SUB[s]}</small>
+            <b>{o.label}</b>
+            {o.sub && <small>{o.sub}</small>}
           </button>
         ))}
       </div>

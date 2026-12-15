@@ -79,12 +79,28 @@ export interface ProblemLog {
   history: HistoryEntry[]
 }
 
-export type PhotoTag = 'before' | 'after' | 'machine' | 'other'
+export type PhotoTag = 'before' | 'after' | 'machine' | 'other' | 'file'
+
+/** One machine on one day: was it planned to run on robot, and did it actually run */
+export interface Plan {
+  id: string // pl-<machineId>-<yyyy-mm-dd>
+  machineId: string
+  date: string
+  model: string
+  plan: boolean
+  actual: '' | 'Y' | 'N'
+  note: string
+  updatedAt: number
+}
+export const planId = (machineId: string, date: string) => `pl-${machineId}-${date}`
 
 export interface Photo {
   id: string
-  ownerType: 'log' | 'machine'
+  ownerType: 'log' | 'machine' | 'plan' | 'plc'
   ownerId: string
+  /** attachments that are not photos (PDF, Excel, PLC project) keep their own type and name */
+  mime?: string
+  name?: string
   tag: PhotoTag
   caption: string
   blob: Blob
@@ -111,7 +127,7 @@ export interface Tombstone {
   at: number
 }
 
-export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting'
+export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting' | 'plan'
 export const SHARED_SETTINGS = ['categories', 'lines', 'machineTypes']
 
 export const db = new Dexie('robot-problem-log') as Dexie & {
@@ -122,6 +138,7 @@ export const db = new Dexie('robot-problem-log') as Dexie & {
   photos: EntityTable<Photo, 'id'>
   settings: EntityTable<Setting, 'key'>
   tombstones: EntityTable<Tombstone, 'key'>
+  plans: EntityTable<Plan, 'id'>
 }
 
 db.version(1).stores({
@@ -171,6 +188,8 @@ db.version(3).stores({}).upgrade(async (tx) => {
   })
 })
 
+db.version(4).stores({ plans: 'id, machineId, date, _dirty' })
+
 export const SYNC_TABLES: [SyncKind, string][] = [
   ['machine', 'machines'],
   ['part', 'parts'],
@@ -178,6 +197,7 @@ export const SYNC_TABLES: [SyncKind, string][] = [
   ['log', 'logs'],
   ['photo', 'photos'],
   ['setting', 'settings'],
+  ['plan', 'plans'],
 ]
 
 function notifyLocalChange() {
