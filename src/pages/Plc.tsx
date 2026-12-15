@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Combo } from '../components/Combo'
 import { RungView } from '../components/Ladder'
-import { PageHeader, Sheet, useToast } from '../components/ui'
+import { PageHeader, useToast } from '../components/ui'
 import { db, removeSynced, type Photo } from '../lib/db'
 import { addAttachment } from '../lib/files'
 import { buildXref, readGx3, Sim, type LadderProject } from '../lib/ladder'
@@ -23,7 +24,7 @@ export default function Plc() {
   const [prog, setProg] = useState(0)
   const [sel, setSel] = useState('')
   const [query, setQuery] = useState('')
-  const [sheet, setSheet] = useState('')
+  const [side, setSide] = useState(false)
   const [running, setRunning] = useState(false)
   const [tick, setTick] = useState(0)
   const [flash, setFlash] = useState(-1)
@@ -92,10 +93,10 @@ export default function Plc() {
 
   function pick(dev: string) {
     setSel(dev)
-    setSheet(dev)
+    setSide(true)
   }
   function jump(p: number, r: number) {
-    setSheet('')
+    if (window.innerWidth < 900) setSide(false)
     setProg(p)
     setFlash(r)
     setTimeout(() => document.getElementById(`rung-${p}-${r}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60)
@@ -114,7 +115,7 @@ export default function Plc() {
   let n = 0
 
   return (
-    <div className="page">
+    <div className={'page plc-page' + (side && proj ? ' side-open' : '')}>
       <PageHeader title="PLC Ladder" sub="แนบโปรเจค GX Works3 (.gx3) แล้วดู ladder, ค้นว่าสัญญาณไปไหน และจำลองการทำงาน" />
 
       <section className="card glass">
@@ -143,29 +144,11 @@ export default function Plc() {
 
       {proj && program && (
         <>
-          <section className="card glass ld-tools">
-            <div className="grid2">
-              <label className="field">
-                <span>โปรแกรม ({proj.programs.length}) · CPU {proj.cpu || '-'}</span>
-                <select className="input" value={prog} onChange={(e) => setProg(Number(e.target.value))}>
-                  {proj.programs.map((p, i) => <option key={p.id} value={i}>{p.title} ({p.rungs.filter((r) => r.kind === 'ladder').length})</option>)}
-                </select>
-              </label>
-              <div className="field">
-                <span>ค้นหาสัญญาณ (เช่น X17, M500, Trim)</span>
-                <Combo ariaLabel="ค้นหาสัญญาณ" value={query} onChange={(v, o) => { setQuery(v); if (o) pick(o.value) }} options={devOptions} placeholder="Device หรือ comment" />
-              </div>
-            </div>
-            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
-              <button type="button" className={'btn ' + (running ? 'danger' : 'primary')} onClick={() => setRunning((r) => !r)}>{running ? '■ STOP จำลอง' : '▶ RUN จำลอง'}</button>
-              <button type="button" className="btn" onClick={() => { if (proj) { sim.current = new Sim(proj); sim.current.scan(); setTick((t) => t + 1) } }}>รีเซ็ต</button>
-              {sel && <span className="pill st-progress">เลือก {sel}{proj.comments[sel] ? ` · ${proj.comments[sel]}` : ''}</span>}
-              {sim.current && sim.current.forced.size > 0 && <span className="pill st-open">Force {sim.current.forced.size} จุด</span>}
-            </div>
-            <div className="sub">แตะ contact / coil เพื่อดูว่าสัญญาณนั้นถูกใช้ที่ไหน และสั่ง Force ON/OFF เพื่อดูว่า ladder ทำงานต่ออย่างไร (เส้นสีเขียว = มีไฟไหลผ่าน)</div>
-          </section>
-
           <section className="card glass ld-card">
+            <button type="button" className="ld-prog" onClick={() => setSide(true)}>
+              <span className="mono">{program.title}</span>
+              <span className="sub">{running ? '● RUN' : 'STOP'} · เปลี่ยนโปรแกรม / ค้นหา ›</span>
+            </button>
             <div className="ld-scroll">
               {program.rungs.map((r, i) => {
                 if (r.kind === 'ladder') n++
@@ -184,30 +167,122 @@ export default function Plc() {
         <div className="empty glass">ยังไม่มีไฟล์ PLC ของเครื่องนี้ · กด “+ แนบไฟล์ .gx3” แล้วเลือกไฟล์โปรเจคจาก GX Works3</div>
       )}
 
-      {sheet && proj && xref && (
-        <Sheet onClose={() => setSheet('')} label={`สัญญาณ ${sheet}`}>
-          <div className="row between">
-            <h2>{sheet}</h2>
-            <span className={'pill ' + (sim.current?.bit(sheet) ? 'st-closed' : '')}>{sim.current?.bit(sheet) ? 'ON' : 'OFF'}{/^[DTCRW]/.test(sheet) && sim.current ? ` · ${sim.current.word({ text: sheet, dev: sheet })}` : ''}</span>
+      {proj && program && xref && (
+        <SidePanel open={side} onOpen={setSide} label="เครื่องมือ Ladder">
+          <div className="side-sec">
+            <div className="side-fields">
+              <label className="field">
+                <span>โปรแกรม ({proj.programs.length}) · CPU {proj.cpu || '-'}</span>
+                <select className="input" value={prog} onChange={(e) => setProg(Number(e.target.value))}>
+                  {proj.programs.map((p, i) => <option key={p.id} value={i}>{p.title} · {p.rungs.filter((r) => r.kind === 'ladder').length} rung</option>)}
+                </select>
+              </label>
+              <div className="field">
+                <span>ค้นหาสัญญาณ (เช่น X17, M500, Trim)</span>
+                <Combo ariaLabel="ค้นหาสัญญาณ" value={query} onChange={(v, o) => { setQuery(v); if (o) pick(o.value) }} options={devOptions} placeholder="Device หรือ comment" />
+              </div>
+            </div>
+            <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+              <button type="button" className={'btn ' + (running ? 'danger' : 'primary')} onClick={() => setRunning((r) => !r)}>{running ? '■ STOP จำลอง' : '▶ RUN จำลอง'}</button>
+              <button type="button" className="btn" onClick={() => { if (proj) { sim.current = new Sim(proj); sim.current.scan(); setTick((t) => t + 1) } }}>รีเซ็ต</button>
+              {sel && <span className="pill st-progress">เลือก {sel}{proj.comments[sel] ? ` · ${proj.comments[sel]}` : ''}</span>}
+              {sim.current && sim.current.forced.size > 0 && <span className="pill st-open">Force {sim.current.forced.size} จุด</span>}
+            </div>
+            <div className="sub">แตะ contact / coil เพื่อดูว่าสัญญาณนั้นถูกใช้ที่ไหน และสั่ง Force ON/OFF เพื่อดูว่า ladder ทำงานต่ออย่างไร (เส้นสีเขียว = มีไฟไหลผ่าน)</div>
           </div>
-          {proj.comments[sheet] && <div className="muted">{proj.comments[sheet]}</div>}
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn small" onClick={() => force(sheet, true)}>Force ON</button>
-            <button type="button" className="btn small" onClick={() => force(sheet, false)}>Force OFF</button>
-            <button type="button" className="btn small" onClick={() => force(sheet, null)}>ปล่อย</button>
+
+          <div className="side-sec">
+            {!sel && <div className="empty-mini">แตะ contact หรือ coil ใน ladder เพื่อดูสัญญาณตรงนี้</div>}
+            {sel && (
+              <div key={sel} className="side-dev">
+                <div className="row between">
+                  <h2 className="mono">{sel}</h2>
+                  <span className={'pill ' + (sim.current?.bit(sel) ? 'st-closed' : '')}>{sim.current?.bit(sel) ? 'ON' : 'OFF'}{/^[DTCRW]/.test(sel) && sim.current ? ` · ${sim.current.word({ text: sel, dev: sel })}` : ''}</span>
+                </div>
+                {proj.comments[sel] && <div className="muted">{proj.comments[sel]}</div>}
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" className={'btn small' + (sim.current?.forced.get(sel) === true ? ' primary' : '')} onClick={() => force(sel, true)}>Force ON</button>
+                  <button type="button" className={'btn small' + (sim.current?.forced.get(sel) === false ? ' primary' : '')} onClick={() => force(sel, false)}>Force OFF</button>
+                  <button type="button" className="btn small" onClick={() => force(sel, null)}>ปล่อย</button>
+                </div>
+                <h3>ถูกใช้ที่ ({xref.get(sel)?.length ?? 0})</h3>
+                <div className="xref">
+                  {(xref.get(sel) ?? []).map((r, i) => (
+                    <button key={i} type="button" className="xref-item" style={{ ['--d' as string]: `${i * 40}ms` }} onClick={() => jump(r.program, r.rung)}>
+                      <span className={'pill ' + (r.role === 'เขียน' ? 'st-progress' : '')}>{r.role === 'เขียน' ? 'สั่ง (Coil)' : 'อ่าน (Contact)'}</span>
+                      <span>{proj.programs[r.program].title} · Rung {proj.programs[r.program].rungs.slice(0, r.rung + 1).filter((x) => x.kind === 'ladder').length}</span>
+                      <span className="muted">{[r.elem.mnem === 'a' ? 'NO' : r.elem.mnem === 'b' ? 'NC' : r.elem.mnem, ...r.elem.ops.map((o) => o.text)].join(' ')}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-          <h3>ถูกใช้ที่ ({xref.get(sheet)?.length ?? 0})</h3>
-          <div className="xref">
-            {(xref.get(sheet) ?? []).map((r, i) => (
-              <button key={i} type="button" className="xref-item" onClick={() => jump(r.program, r.rung)}>
-                <span className={'pill ' + (r.role === 'เขียน' ? 'st-progress' : '')}>{r.role === 'เขียน' ? 'สั่ง (Coil)' : 'อ่าน (Contact)'}</span>
-                <span>{proj.programs[r.program].title} · Rung {proj.programs[r.program].rungs.slice(0, r.rung + 1).filter((x) => x.kind === 'ladder').length}</span>
-                <span className="muted">{[r.elem.mnem === 'a' ? 'NO' : r.elem.mnem === 'b' ? 'NC' : r.elem.mnem, ...r.elem.ops.map((o) => o.text)].join(' ')}</span>
-              </button>
-            ))}
-          </div>
-        </Sheet>
+        </SidePanel>
       )}
     </div>
+  )
+}
+
+/** Right-edge drawer with a pull handle. Drag or tap the handle; follows the screen (fixed). */
+function SidePanel({ open, onOpen, label, children }: { open: boolean; onOpen: (v: boolean) => void; label: string; children: ReactNode }) {
+  const [drag, setDrag] = useState<number | null>(null)
+  const start = useRef<{ x: number; t: number; moved: boolean } | null>(null)
+  const ref = useRef<HTMLElement>(null)
+  const [wob, setWob] = useState(0)
+  useEffect(() => setWob((w) => w + 1), [open])
+
+  function down(e: React.PointerEvent) {
+    start.current = { x: e.clientX, t: Date.now(), moved: false }
+    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  }
+  function move(e: React.PointerEvent) {
+    if (!start.current) return
+    const dx = e.clientX - start.current.x
+    if (Math.abs(dx) > 4) start.current.moved = true
+    if (start.current.moved) setDrag(dx)
+  }
+  function up(e: React.PointerEvent) {
+    const st = start.current
+    start.current = null
+    const dx = drag ?? 0
+    setDrag(null)
+    if (!st) return
+    if (!st.moved) return onOpen(!open)
+    const v = dx / Math.max(1, Date.now() - st.t)
+    if (open ? dx > 70 || v > 0.5 : dx < -50 || v < -0.4) onOpen(!open)
+    void e
+  }
+
+  const w = ref.current?.offsetWidth ?? 380
+  const base = open ? 0 : w + 18
+  const x = drag === null ? null : Math.max(0, Math.min(w + 18, base + drag))
+  const pull = drag === null ? 0 : Math.min(1, Math.abs(drag) / 160)
+  return createPortal(
+    <>
+      <div className={'side-scrim' + (open ? ' on' : '')} onClick={() => onOpen(false)} />
+      <aside
+        ref={ref}
+        className={'side-panel glass' + (open ? ' open' : '') + (drag !== null ? ' dragging' : '')}
+        aria-label={label}
+        aria-hidden={!open}
+        style={x === null ? undefined : { transform: `translateX(${x}px)`, ['--pull' as string]: pull }}
+      >
+        <button
+          type="button"
+          className="side-handle"
+          aria-label={open ? 'ปิดแผงเครื่องมือ' : 'เปิดแผงเครื่องมือ'}
+          aria-expanded={open}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => { start.current = null; setDrag(null) }}
+        >
+          <span key={wob} className="side-grip" />
+        </button>
+        <div className="side-body">{children}</div>
+      </aside>
+    </>,
+    document.body,
   )
 }

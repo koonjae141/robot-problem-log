@@ -35,6 +35,10 @@ export interface Rung {
 export interface LadderProgram {
   id: string
   title: string
+  /** program file name (Program setting) */
+  file?: string
+  /** POU name */
+  pou?: string
   rungs: Rung[]
 }
 
@@ -221,13 +225,41 @@ export async function readGx3(data: ArrayBuffer | Blob): Promise<LadderProject> 
     }
   }
 
+  // ── real program names ──
+  // LDDB block ids == <pouId>_StepInfo.db T_Block ids; ConvertData/<progFile>/PouLinkOrder.info → pouId;
+  // ConvertData/<progFile>/Program.qpg holds the POU name; a .w3pa holds program-file names in execution order.
+  const norm = (g: string) => g.replace('_guid/', '').replace(/[{}]/g, '').toLowerCase()
+  const pouBlocks = new Map<string, Set<string>>()
+  for (const n of names.filter((x) => base(x).endsWith('_StepInfo.db'))) {
+    const db = new SQL.Database(files[n])
+    try {
+      const r = db.exec('select BlockID from T_Block')
+      pouBlocks.set(base(n).replace('_StepInfo.db', ''), new Set((r[0]?.values ?? []).map((v) => norm(String(v[0])))))
+    } catch {
+      /* skip */
+    } finally {
+      db.close()
+    }
+  }
+  const pouName = new Map<string, string>()
+  for (const n of names.filter((x) => base(x) === 'PouLinkOrder.info')) {
+    const dir = n.slice(0, n.length - 'PouLinkOrder.info'.length)
+    const pou = strFromU8(files[n]).trim().split(/\s+/)[0]
+    const qpg = files[dir + 'Program.qpg']
+    const nm = qpg ? qpgName(qpg) : ''
+    if (pou && nm) pouName.set(pou, nm)
+  }
+  const fileNames = bestW3paNames(names.filter((x) => x.endsWith('.w3pa')).map((x) => files[x]), [...pouName.values()])
+
   const programs: LadderProgram[] = []
   for (const n of names.filter((x) => base(x).endsWith('_LDDB.db'))) {
     const db = new SQL.Database(files[n])
     try {
-      const r = db.exec('select blocktype, data from LadderBlocks order by pos')
+      const r = db.exec('select id, blocktype, data from LadderBlocks order by pos')
       const rungs: Rung[] = []
-      for (const [bt, d] of r[0]?.values ?? []) {
+      const ids = new Set<string>()
+      for (const [id, bt, d] of r[0]?.values ?? []) {
+        ids.add(norm(String(id)))
         try {
           rungs.push(decodeRung(String(d), Number(bt)))
         } catch {
@@ -235,13 +267,31 @@ export async function readGx3(data: ArrayBuffer | Blob): Promise<LadderProject> 
         }
       }
       if (!rungs.some((x) => x.kind === 'ladder')) continue
-      const first = rungs.find((x) => x.kind === 'statement')?.text
-      programs.push({ id: base(n).replace('_LDDB.db', ''), title: first ?? '', rungs })
+      let pou = ''
+      for (const [k, set] of pouBlocks) if ([...ids].some((i) => set.has(i))) { pou = pouName.get(k) ?? ''; break }
+      programs.push({ id: base(n).replace('_LDDB.db', ''), title: '', pou, rungs })
     } finally {
       db.close()
     }
   }
-  programs.forEach((p, i) => (p.title = `Program ${i + 1}${p.title ? ' · ' + p.title : ''}`))
+  // program-file name: same as POU name (case-insensitive), else the one file name left over (e.g. MAIN ↔ ProgPou)
+  const used = new Set<string>()
+  for (const p of programs) {
+    const f = fileNames.find((x) => x.toLowerCase() === (p.pou ?? '').toLowerCase())
+    if (f) { p.file = f; used.add(f) }
+  }
+  const mainP = programs.find((p) => !p.file && /^progpou$/i.test(p.pou ?? ''))
+  if (mainP && fileNames.includes('MAIN') && !used.has('MAIN')) { mainP.file = 'MAIN'; used.add('MAIN') }
+  const left = fileNames.filter((x) => !used.has(x))
+  const noFile = programs.filter((p) => !p.file)
+  if (left.length === noFile.length) noFile.forEach((p, i) => (p.file = left[i]))
+  const order = (p: LadderProgram) => { const i = fileNames.indexOf(p.file ?? ''); return i < 0 ? 999 : i }
+  programs.sort((a, b) => order(a) - order(b))
+  programs.forEach((p, i) => {
+    const name = p.file || p.pou
+    const first = p.rungs.find((x) => x.kind === 'statement')?.text
+    p.title = name ? (p.pou && p.file && p.pou.toLowerCase() !== p.file.toLowerCase() ? `${p.file} (${p.pou})` : name) : `Program ${i + 1}${first ? ' · ' + first : ''}`
+  })
   return { cpu, programs, comments }
 }
 
@@ -443,4 +493,49 @@ export class Sim {
     }
     this.power.set(r, powered)
   }
+}
+
+/** POU name inside ConvertData/…/Program.qpg: ff ff ff ff, u16 byte length, UTF-16LE name + NUL. */
+function qpgName(b: Uint8Array): string {
+  for (let i = 0; i + 8 < b.length; i++) {
+    if (b[i] !== 0xff || b[i + 1] !== 0xff || b[i + 2] !== 0xff || b[i + 3] !== 0xff) continue
+    const len = b[i + 4] | (b[i + 5] << 8)
+    if (len < 4 || len > 128 || len % 2 || i + 6 + len > b.length) continue
+    let t = ''
+    let ok = true
+    for (let k = 0; k < len - 2; k += 2) {
+      const c = b[i + 6 + k] | (b[i + 7 + k] << 8)
+      if (c < 0x20 || c === 0xffff) { ok = false; break }
+      t += String.fromCharCode(c)
+    }
+    if (ok && b[i + 4 + len] === 0 && b[i + 5 + len] === 0 && t.trim()) return t.trim()
+  }
+  return ''
+}
+
+/** Length-prefixed (u32 bytes incl. NUL) UTF-16 strings; pick the .w3pa that lists the program files. */
+function bestW3paNames(list: Uint8Array[], pous: string[]): string[] {
+  const want = new Set(pous.map((x) => x.toLowerCase()))
+  let best: string[] = []
+  let bestHit = 0
+  for (const b of list) {
+    const out: string[] = []
+    for (let i = 0; i + 6 < b.length; i++) {
+      const len = b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)
+      if (len < 4 || len > 128 || len % 2 || i + 4 + len > b.length) continue
+      let t = ''
+      let ok = true
+      for (let k = 0; k < len - 2; k += 2) {
+        const c = b[i + 4 + k] | (b[i + 5 + k] << 8)
+        if (c < 0x21 || c > 0x7e) { ok = false; break }
+        t += String.fromCharCode(c)
+      }
+      if (!ok || b[i + 2 + len] !== 0 || b[i + 3 + len] !== 0) continue
+      out.push(t)
+      i += 3 + len
+    }
+    const hit = out.filter((x) => want.has(x.toLowerCase())).length
+    if (hit > bestHit) { bestHit = hit; best = [...new Set(out)] }
+  }
+  return best
 }
