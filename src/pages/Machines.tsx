@@ -32,7 +32,7 @@ export default function Machines() {
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 600 }}>{m.code} {!m.active && <span className="pill">Inactive</span>}</div>
                 <div className="sub">{m.name}{m.line ? ` · Line ${m.line}` : ''}</div>
-                <div className="sub">{[m.brand, m.robotModel].filter(Boolean).join(' ') || '—'}</div>
+                <div className="sub"><span className="pill">{m.type || 'Robot'}</span> {[m.brand, m.robotModel].filter(Boolean).join(' ')}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <span className={'pill ' + ((counts?.get(m.id)?.open ?? 0) ? 'st-open' : 'st-closed')}>ค้าง {counts?.get(m.id)?.open ?? 0}</span>

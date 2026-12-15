@@ -47,7 +47,7 @@ export default function Dashboard() {
   return (
     <div className="page">
       <PageHeader
-        title="ภาพรวมปัญหา Robot"
+        title="ภาพรวมปัญหาเครื่องจักร"
         sub={now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
         actions={<Link className="btn primary" to="/logs/new">+ บันทึกปัญหา</Link>}
       />

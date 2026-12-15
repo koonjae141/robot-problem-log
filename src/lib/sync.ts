@@ -142,7 +142,15 @@ async function pull(sb: SupabaseClient, progress: (m: string) => void) {
         last = r.seq // ours is newer; it will be pushed
         continue
       }
-      if (!local && !r.deleted && r.data) await mergeDuplicate(r)
+      if (!local && !r.deleted && r.data && (await mergeDuplicate(r))) {
+        last = r.seq
+        continue
+      }
+      if (r.kind === 'log' && r.data && !r.deleted) {
+        const alias = await getSetting<Record<string, string>>('machineAlias', {})
+        const d = r.data as { machineId?: string }
+        if (d.machineId && alias[d.machineId]) r.data = { ...d, machineId: alias[d.machineId] }
+      }
       if (r.deleted || !r.data) {
         if (local) await table.delete(r.id)
       } else if (r.kind === 'setting') {
@@ -177,17 +185,33 @@ async function pull(sb: SupabaseClient, progress: (m: string) => void) {
 
 /**
  * Two devices can each create "the same" master row (machine AL3, model L-336S-1…) with different ids.
- * When the remote one arrives, fold the local twin into it: repoint logs/photos, drop the local copy.
+ * Every device picks the same winner (fixed ids like m-AL3 first, then the smaller id), so twins
+ * never delete each other. Returns true when the incoming row lost and must not be stored.
  */
-async function mergeDuplicate(r: RemoteRow) {
+const canonical = (id: string) => /^(m|p|g)-/.test(id)
+const wins = (a: string, b: string) => (canonical(a) !== canonical(b) ? canonical(a) : a < b)
+
+async function aliasMachine(from: string, to: string) {
+  const a = await getSetting<Record<string, string>>('machineAlias', {})
+  if (a[from] === to) return
+  await setSetting('machineAlias', { ...a, [from]: to })
+}
+
+async function mergeDuplicate(r: RemoteRow): Promise<boolean> {
   const d = r.data as Record<string, string>
   let twin: { id: string } | undefined
   if (r.kind === 'machine') twin = (await db.machines.where('code').equalsIgnoreCase(String(d.code ?? '')).toArray()).find((m) => m.id !== r.id)
   else if (r.kind === 'part') twin = (await db.parts.where('model').equals(String(d.model ?? '')).toArray()).find((x) => x.id !== r.id)
   else if (r.kind === 'program') twin = (await db.programs.where('[model+main+sub]').equals([d.model, d.main, d.sub]).toArray()).find((x) => x.id !== r.id)
-  if (!twin) return
+  if (!twin) return false
   const oldId = twin.id
+  if (!wins(r.id, oldId)) {
+    // ours stays; the device that owns the incoming copy will fold it into ours
+    if (r.kind === 'machine') await aliasMachine(r.id, oldId)
+    return true
+  }
   if (r.kind === 'machine') {
+    await aliasMachine(oldId, r.id)
     for (const l of await db.logs.where('machineId').equals(oldId).toArray()) await db.logs.update(l.id, { machineId: r.id })
     for (const ph of await db.photos.where('[ownerType+ownerId]').equals(['machine', oldId]).toArray()) await db.photos.update(ph.id, { ownerId: r.id })
   }
@@ -196,6 +220,7 @@ async function mergeDuplicate(r: RemoteRow) {
     await db.table(table).delete(oldId)
     await db.tombstones.put({ key: `${r.kind}:${oldId}`, kind: r.kind, id: oldId, at: Date.now() })
   })
+  return false
 }
 
 let running: Promise<void> | null = null

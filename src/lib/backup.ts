@@ -150,7 +150,7 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
         // keep what this device already has; only add models (and fill blanks)
         if (same.id !== m.id) machineIdMap.set(m.id, same.id)
         const fill: Partial<Machine> = { models: Array.from(new Set([...same.models, ...m.models])) }
-        for (const k of ['name', 'line', 'brand', 'robotModel', 'location', 'note'] as const) if (!same[k] && m[k]) fill[k] = m[k]
+        for (const k of ['name', 'type', 'line', 'brand', 'robotModel', 'location', 'note'] as const) if (!same[k] && m[k]) fill[k] = m[k]
         await db.machines.update(same.id, fill)
       } else await db.machines.put(m)
     }

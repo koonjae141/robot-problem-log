@@ -2,12 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PhotoPicker, type DraftPhoto } from '../components/Photos'
+import { Combo } from '../components/Combo'
 import { Field, Group, PageHeader, useToast } from '../components/ui'
-import { db, getSetting, setSetting, uid, type Machine } from '../lib/db'
+import { db, DEFAULT_MACHINE_TYPES, getSetting, setSetting, type Machine } from '../lib/db'
 import { loadDraftPhotos, saveDraftPhotos } from '../lib/photos'
 
 type Form = Omit<Machine, 'id' | 'createdAt' | 'updatedAt'>
-const empty: Form = { code: '', name: '', line: '', brand: '', robotModel: '', location: '', models: [], active: true, note: '' }
+const empty: Form = { code: '', name: '', type: 'Robot', line: '', brand: '', robotModel: '', location: '', models: [], active: true, note: '' }
 
 export default function MachineForm() {
   const { id } = useParams()
@@ -19,6 +20,7 @@ export default function MachineForm() {
   const [newModel, setNewModel] = useState('')
   const [newMat, setNewMat] = useState('Aluminium')
   const parts = useLiveQuery(() => db.parts.orderBy('model').toArray(), [])
+  const types = useLiveQuery(() => getSetting<string[]>('machineTypes', DEFAULT_MACHINE_TYPES), [])
   const lines = useLiveQuery(() => getSetting<string[]>('lines', ['AL3', 'ZN4']), [])
   const logCount = useLiveQuery(() => (id ? db.logs.where('machineId').equals(id).count() : 0), [id])
 
@@ -28,7 +30,7 @@ export default function MachineForm() {
       if (!m) return
       const { id: _i, createdAt: _c, updatedAt: _u, ...rest } = m
       void _i; void _c; void _u
-      setF(rest)
+      setF({ ...rest, type: rest.type || 'Robot' })
     })
     loadDraftPhotos('machine', id).then(setPhotos)
   }, [id])
@@ -39,7 +41,7 @@ export default function MachineForm() {
   async function addModel() {
     const m = newModel.trim()
     if (!m) return
-    if (!(await db.parts.where('model').equals(m).count())) await db.parts.add({ id: uid(), model: m, material: newMat })
+    if (!(await db.parts.where('model').equals(m).count())) await db.parts.put({ id: `p-${m}`, model: m, material: newMat })
     if (!f.models.includes(m)) set('models', [...f.models, m])
     setNewModel('')
   }
@@ -56,10 +58,13 @@ export default function MachineForm() {
     setErrors(e)
     if (Object.keys(e).length) return
     const now = Date.now()
-    const mid = id ?? uid()
-    const row = { ...f, code, name: f.name.trim() }
+    let mid = id ?? `m-${code.replace(/\s+/g, '-')}`
+    if (!id && (await db.machines.get(mid))) mid = `${mid}-${Date.now().toString(36)}`
+    const type = (f.type ?? '').trim() || 'Robot'
+    const row = { ...f, code, name: f.name.trim(), type }
     if (id) await db.machines.update(id, { ...row, updatedAt: now })
     else await db.machines.add({ ...row, id: mid, createdAt: now, updatedAt: now })
+    if (types && !types.includes(type)) await setSetting('machineTypes', [...types, type])
     if (row.line && lines && !lines.includes(row.line)) await setSetting('lines', [...lines, row.line])
     await saveDraftPhotos('machine', mid, photos.map((p) => ({ ...p, tag: 'machine' })))
     toast('บันทึกเครื่องจักรแล้ว')
@@ -84,11 +89,14 @@ export default function MachineForm() {
             <datalist id="lines">{(lines ?? []).map((l) => <option key={l} value={l} />)}</datalist>
           </Field>
         </div>
+        <Field label="ประเภทเครื่องจักร (พิมพ์หรือเลือก)">
+          <Combo ariaLabel="ประเภทเครื่องจักร" value={f.type ?? ''} onChange={(v) => set('type', v)} options={(types ?? DEFAULT_MACHINE_TYPES).map((t) => ({ value: t }))} placeholder="เช่น Robot" newHint={(v) => `เพิ่มประเภท "${v}"`} />
+        </Field>
         <Field label="ชื่อเครื่อง" required error={errors.name}>
-          <input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="เช่น Robot Take-out ZN4" />
+          <input className="input" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="เช่น Robot cell ZN4 / เครื่องฉีด ZN4" />
         </Field>
         <div className="grid2">
-          <Field label="ยี่ห้อ Robot"><input className="input" value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="ยี่ห้อ" /></Field>
+          <Field label="ยี่ห้อ"><input className="input" value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="ยี่ห้อ" /></Field>
           <Field label="รุ่น / Controller"><input className="input" value={f.robotModel} onChange={(e) => set('robotModel', e.target.value)} placeholder="รุ่น" /></Field>
         </div>
         <Field label="ตำแหน่งในไลน์"><input className="input" value={f.location} onChange={(e) => set('location', e.target.value)} placeholder="เช่น หลังเครื่องฉีด ก่อน trim" /></Field>

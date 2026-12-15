@@ -6,9 +6,7 @@ export function nowLocalInput(d = new Date()) {
 
 export function guessShift(d = new Date()) {
   const h = d.getHours()
-  if (h >= 8 && h < 16) return 'A'
-  if (h >= 16) return 'B'
-  return 'C'
+  return h >= 8 && h < 20 ? 'Day' : 'Night'
 }
 
 export function fmtDateTime(s: string) {

@@ -1,9 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Combo } from '../components/Combo'
+import { StatusSlider } from '../components/StatusSlider'
 import { PhotoPicker, type DraftPhoto } from '../components/Photos'
 import { Chips, Field, Group, PageHeader, useToast } from '../components/ui'
-import { db, DEFAULT_CATEGORIES, getSetting, nextLogNo, SEVERITIES, SHIFTS, STATUSES, uid, type Evaluation, type ProblemLog, type Severity, type Status } from '../lib/db'
+import { db, DEFAULT_CATEGORIES, DEFAULT_MACHINE_TYPES, getSetting, isRobot, nextLogNo, REPORTER_DEFAULT, setSetting, SEVERITIES, SHIFTS, STATUSES, uid, type Evaluation, type ProblemLog, type Severity, type Status } from '../lib/db'
 import { guessShift, nowLocalInput } from '../lib/format'
 import { loadDraftPhotos, saveDraftPhotos } from '../lib/photos'
 
@@ -48,11 +50,17 @@ export default function LogForm() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [loaded, setLoaded] = useState(!id)
+  const [params] = useSearchParams()
+  const [machineText, setMachineText] = useState('')
+  const [newType, setNewType] = useState('Robot')
+  const [newMat, setNewMat] = useState('Aluminium')
+  const [catAdd, setCatAdd] = useState<string | null>(null)
 
   const machines = useLiveQuery(() => db.machines.orderBy('code').toArray(), [])
   const parts = useLiveQuery(() => db.parts.orderBy('model').toArray(), [])
   const programs = useLiveQuery(() => db.programs.toArray(), [])
   const categories = useLiveQuery(() => getSetting<string[]>('categories', DEFAULT_CATEGORIES), [])
+  const machineTypes = useLiveQuery(() => getSetting<string[]>('machineTypes', DEFAULT_MACHINE_TYPES), [])
   const assignees = useLiveQuery(async () => Array.from(new Set((await db.logs.toArray()).map((l) => l.assignee).filter(Boolean))), [])
 
   useEffect(() => {
@@ -63,24 +71,70 @@ export default function LogForm() {
         setLogNo(l.logNo)
         const { id: _i, logNo: _n, createdAt: _c, updatedAt: _u, closedAt: _cl, history: _h, ...rest } = l
         void _i; void _n; void _c; void _u; void _cl; void _h
-        setF(rest)
+        const want = params.get('status') as Status | null
+        setF(want && STATUSES.includes(want) ? { ...rest, status: want } : rest)
+        db.machines.get(l.machineId).then((m) => setMachineText(m?.code ?? ''))
         setLoaded(true)
       })
       loadDraftPhotos('log', id).then(setPhotos)
     } else {
       nextLogNo().then(setLogNo)
-      getSetting('userName', '').then((u) => setF((x) => ({ ...x, reporter: String(u) })))
+      getSetting('userName', '').then((u) => setF((x) => ({ ...x, reporter: String(u) || REPORTER_DEFAULT })))
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
 
   const machine = machines?.find((m) => m.id === f.machineId)
+  const newMachine = !machine && machineText.trim() !== ''
   const modelOptions = useMemo(() => {
-    const all = (parts ?? []).map((p) => p.model)
-    if (machine?.models.length) return all.filter((m) => machine.models.includes(m))
-    return all
+    const all = parts ?? []
+    const list = machine?.models.length ? all.filter((p) => machine.models.includes(p.model)) : all
+    return list.map((p) => ({ value: p.model, hint: p.material }))
   }, [parts, machine])
+  const knownPart = parts?.find((p) => p.model === f.model.trim())
+  const newModel = f.model.trim() !== '' && !knownPart
+  const robot = machine ? isRobot(machine) : newMachine ? /robot/i.test(newType) : true
+
+  function pickMachine(text: string) {
+    setMachineText(text)
+    const m = machines?.find((x) => x.code.toLowerCase() === text.trim().toLowerCase())
+    setF((x) => ({ ...x, machineId: m?.id ?? '' }))
+    if (m && m.models.length && f.model && !m.models.includes(f.model)) pickModel('')
+  }
+
+  async function addCategory() {
+    const c = (catAdd ?? '').trim()
+    setCatAdd(null)
+    if (!c) return
+    const list = categories ?? DEFAULT_CATEGORIES
+    if (!list.includes(c)) await setSetting('categories', [...list, c])
+    set('category', c)
+  }
+
+  /** machine / model typed but not in master yet: create them so they show up next time */
+  async function ensureMasters(): Promise<string> {
+    let mid = f.machineId
+    const code = machineText.trim()
+    if (!mid && code) {
+      const exist = await db.machines.where('code').equalsIgnoreCase(code).first()
+      if (exist) mid = exist.id
+      else {
+        mid = `m-${code.replace(/\s+/g, '-')}`
+        const now = Date.now()
+        await db.machines.put({ id: mid, code, name: code, type: newType, line: '', brand: '', robotModel: '', location: '', models: [], active: true, note: '', createdAt: now, updatedAt: now })
+        if (machineTypes && !machineTypes.includes(newType)) await setSetting('machineTypes', [...machineTypes, newType])
+      }
+    }
+    const model = f.model.trim()
+    if (model) {
+      if (!(await db.parts.where('model').equals(model).count())) await db.parts.put({ id: `p-${model}`, model, material: newMat })
+      const m = await db.machines.get(mid)
+      if (m && m.models.length && !m.models.includes(model)) await db.machines.update(mid, { models: [...m.models, model] })
+    }
+    return mid
+  }
   const progForModel = (programs ?? []).filter((p) => p.model === f.model)
   const mains = Array.from(new Set(progForModel.map((p) => p.main)))
   const subs = progForModel.filter((p) => p.main === f.mainProgram)
@@ -93,8 +147,8 @@ export default function LogForm() {
 
   function validate(): boolean {
     const e: Record<string, string> = {}
-    if (!f.machineId) e.machineId = 'เลือกเครื่องจักร'
-    if (!f.model) e.model = 'เลือก Model'
+    if (!f.machineId && !machineText.trim()) e.machineId = 'เลือกหรือพิมพ์เครื่องจักร'
+    if (!f.model.trim()) e.model = 'เลือกหรือพิมพ์ Model'
     if (!f.category) e.category = 'เลือกหมวดปัญหา'
     if (!f.symptom.trim()) e.symptom = 'ใส่อาการที่พบ'
     if (f.status === 'Closed') {
@@ -113,6 +167,9 @@ export default function LogForm() {
     }
     setSaving(true)
     try {
+      const machineId = await ensureMasters()
+      const material = f.material || (newModel ? newMat : knownPart?.material ?? '')
+      Object.assign(f, { machineId, model: f.model.trim(), material })
       const now = Date.now()
       const by = f.reporter || 'ไม่ระบุ'
       const closedAt = f.status === 'Closed' ? orig?.closedAt ?? now : null
@@ -163,24 +220,42 @@ export default function LogForm() {
             </div>
           </Group>
         </div>
-        <Group label="เครื่องจักร" required error={errors.machineId}>
-          <div className="chips">
-            {machines.filter((m) => m.active || m.id === f.machineId).map((m) => (
-              <button key={m.id} type="button" className={'chip' + (f.machineId === m.id ? ' on' : '')} onClick={() => { set('machineId', m.id); if (m.models.length && f.model && !m.models.includes(f.model)) pickModel('') }}>
-                {m.code}
-              </button>
-            ))}
-            <Link className="chip" style={{ display: 'inline-flex', alignItems: 'center' }} to="/machines/new">+ เพิ่มเครื่อง</Link>
-          </div>
-        </Group>
-        <Field label="Model" required error={errors.model}>
-          <select className="input" value={f.model} onChange={(e) => pickModel(e.target.value)}>
-            <option value="">— เลือก Model —</option>
-            {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
+        <Field label="เครื่องจักร (พิมพ์หรือเลือก)" required error={errors.machineId}>
+          <Combo
+            ariaLabel="เครื่องจักร"
+            value={machineText}
+            onChange={(v) => pickMachine(v)}
+            placeholder="เช่น AL3"
+            options={machines.filter((m) => m.active || m.id === f.machineId).map((m) => ({ value: m.code, hint: [m.type || 'Robot', m.name !== m.code ? m.name : ''].filter(Boolean).join(' · ') }))}
+            newHint={(v) => `เพิ่มเครื่องใหม่ "${v}" ตอนบันทึก`}
+          />
         </Field>
+        {newMachine && (
+          <Field label="ประเภทเครื่องใหม่">
+            <select className="input" value={newType} onChange={(e) => setNewType(e.target.value)}>
+              {(machineTypes ?? DEFAULT_MACHINE_TYPES).map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </Field>
+        )}
+        <Field label="Model ชิ้นงาน (พิมพ์หรือเลือก)" required error={errors.model}>
+          <Combo
+            ariaLabel="Model"
+            value={f.model}
+            onChange={(v, o) => (o ? pickModel(o.value) : setF((x) => ({ ...x, model: v, material: '', mainProgram: '', subProgram: '' })))}
+            placeholder="เช่น L-336S-1"
+            options={modelOptions}
+            newHint={(v) => `เพิ่ม Model ใหม่ "${v}" ตอนบันทึก`}
+          />
+        </Field>
+        {newModel && (
+          <Field label="Material ของ Model ใหม่">
+            <select className="input" value={newMat} onChange={(e) => setNewMat(e.target.value)}>
+              <option>Aluminium</option><option>Zinc</option><option>อื่นๆ</option>
+            </select>
+          </Field>
+        )}
         {f.material && <div className="sub">Material: <span className="pill st-progress">{f.material}</span></div>}
-        <div className="grid2">
+        {robot && <div className="grid2">
           <Field label="Main Program">
             {mains.length ? (
               <select className="input" value={f.mainProgram} onChange={(e) => setF((x) => ({ ...x, mainProgram: e.target.value, subProgram: '' }))}>
@@ -201,14 +276,35 @@ export default function LogForm() {
               <input className="input" inputMode="numeric" value={f.subProgram} onChange={(e) => set('subProgram', e.target.value)} placeholder="เช่น 60" />
             )}
           </Field>
-        </div>
-        {seqDesc && <div className="sub">Sequence: {seqDesc}</div>}
+        </div>}
+        {robot && seqDesc && <div className="sub">Sequence: {seqDesc}</div>}
       </section>
 
       <section className="card glass">
         <h2>2 · ปัญหาที่พบ</h2>
         <Group label="หมวดปัญหา" required error={errors.category}>
-          <Chips label="หมวดปัญหา" options={categories ?? DEFAULT_CATEGORIES} value={f.category} onChange={(v) => set('category', v)} />
+          <div className="chips">
+            <Chips label="หมวดปัญหา" options={categories ?? DEFAULT_CATEGORIES} value={f.category} onChange={(v) => set('category', v)} />
+            {catAdd === null ? (
+              <button type="button" className="chip add-chip" onClick={() => setCatAdd('')}>+ เพิ่มหมวด</button>
+            ) : (
+              <span className="cat-add">
+                <input
+                  className="input"
+                  autoFocus
+                  aria-label="ชื่อหมวดใหม่"
+                  placeholder="ชื่อหมวดใหม่"
+                  value={catAdd}
+                  onChange={(e) => setCatAdd(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { e.preventDefault(); addCategory() }
+                    if (e.key === 'Escape') setCatAdd(null)
+                  }}
+                  onBlur={addCategory}
+                />
+              </span>
+            )}
+          </div>
         </Group>
         <Group label="ความรุนแรง" required>
           <div className="seg">
@@ -259,11 +355,7 @@ export default function LogForm() {
           </Field>
         </div>
         <Group label="สถานะงาน">
-          <div className="chips">
-            {STATUSES.map((s) => (
-              <button key={s} type="button" className={'chip' + (f.status === s ? ' on' : '')} onClick={() => set('status', s as Status)}>{s}</button>
-            ))}
-          </div>
+          <StatusSlider value={f.status} onChange={(s) => set('status', s)} />
         </Group>
         <div className="grid2">
           <Group label="ผลประเมิน (Evaluation)" required={f.status === 'Closed'} error={errors.evaluation}>

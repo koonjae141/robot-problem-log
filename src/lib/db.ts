@@ -6,13 +6,18 @@ export type Evaluation = '' | 'OK' | 'NG'
 
 export const STATUSES: Status[] = ['Open', 'In Progress', 'Waiting Verify', 'Closed']
 export const SEVERITIES: Severity[] = ['Low', 'Medium', 'High', 'Line Stop']
-export const SHIFTS = ['A', 'B', 'C']
-export const DEFAULT_CATEGORIES = ['Gripping', 'Drop part', 'Teaching', 'Sensor', 'Alarm', 'อื่นๆ']
+export const SHIFTS = ['Day', 'Night']
+export const DEFAULT_CATEGORIES = ['Gripping', 'Drop part', 'Teaching', 'Sensor', 'Alarm', 'PLC / Signal', 'Spray Auto', 'Trim Die', 'Mold / Die cast', 'Camera', 'อื่นๆ']
+export const DEFAULT_MACHINE_TYPES = ['Robot', 'เครื่องฉีด Die Casting', 'เครื่องตัดครีบ Trim Press', 'Spray Auto', 'CNC / Machining', 'Conveyor', 'อื่นๆ']
+export const REPORTER_DEFAULT = 'C.Supakorn (J)'
+/** Program fields only make sense on robots */
+export const isRobot = (m?: { type?: string }) => !m || !m.type || /robot/i.test(m.type)
 
 export interface Machine {
   id: string
   code: string
   name: string
+  type?: string // Robot, Die casting, Trim press… (blank = Robot)
   line: string
   brand: string
   robotModel: string
@@ -107,7 +112,7 @@ export interface Tombstone {
 }
 
 export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting'
-export const SHARED_SETTINGS = ['categories', 'lines']
+export const SHARED_SETTINGS = ['categories', 'lines', 'machineTypes']
 
 export const db = new Dexie('robot-problem-log') as Dexie & {
   machines: EntityTable<Machine, 'id'>
@@ -145,6 +150,25 @@ db.version(2).stores({
       r._u = Number(r.updatedAt ?? r.createdAt ?? now) || now
     })
   }
+})
+
+db.version(3).stores({}).upgrade(async (tx) => {
+  // history imported with a placeholder reporter; machines get a type
+  const now = Date.now()
+  await tx.table('logs').toCollection().modify((l: Record<string, unknown>) => {
+    if (l.reporter === 'ประวัติเริ่มต้น') {
+      l.reporter = REPORTER_DEFAULT
+      l._dirty = 1
+      l._u = now
+    }
+  })
+  await tx.table('machines').toCollection().modify((m: Record<string, unknown>) => {
+    if (!m.type) {
+      m.type = 'Robot'
+      m._dirty = 1
+      m._u = now
+    }
+  })
 })
 
 export const SYNC_TABLES: [SyncKind, string][] = [
@@ -197,8 +221,8 @@ export const uid = () =>
 db.on('populate', async (tx) => {
   const t = { createdAt: 0, updatedAt: 0, _u: 1 }
   await tx.table('machines').bulkAdd([
-    { id: 'm-AL3', code: 'AL3', name: 'Robot cell AL3', line: 'AL3', brand: '', robotModel: '', location: '', models: ['L-336S-1'], active: true, note: '', ...t },
-    { id: 'm-ZN4', code: 'ZN4', name: 'Robot cell ZN4', line: 'ZN4', brand: '', robotModel: '', location: '', models: [], active: true, note: '', ...t },
+    { id: 'm-AL3', code: 'AL3', name: 'Robot cell AL3', type: 'Robot', line: 'AL3', brand: '', robotModel: '', location: '', models: ['L-336S-1'], active: true, note: '', ...t },
+    { id: 'm-ZN4', code: 'ZN4', name: 'Robot cell ZN4', type: 'Robot', line: 'ZN4', brand: '', robotModel: '', location: '', models: [], active: true, note: '', ...t },
   ])
   await tx.table('parts').bulkAdd([{ id: 'p-L-336S-1', model: 'L-336S-1', material: 'Aluminium', _u: 1 }])
   await tx.table('programs').bulkAdd([
@@ -209,6 +233,7 @@ db.on('populate', async (tx) => {
   await tx.table('settings').bulkAdd([
     { key: 'categories', value: DEFAULT_CATEGORIES, _u: 1 },
     { key: 'lines', value: ['AL3', 'ZN4'], _u: 1 },
+    { key: 'machineTypes', value: DEFAULT_MACHINE_TYPES, _u: 1 },
     { key: 'userName', value: '' },
     { key: 'deviceTag', value: '' },
   ])

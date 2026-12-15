@@ -2,8 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lightbox, PhotoTile } from '../components/Photos'
+import { StatusSlider } from '../components/StatusSlider'
 import { PageHeader, Sheet, useToast } from '../components/ui'
-import { db, removeSynced, STATUSES, type Photo, type Status } from '../lib/db'
+import { db, getSetting, REPORTER_DEFAULT, removeSynced, type Photo, type Status } from '../lib/db'
 import { fmtDate, fmtDateTime, statusClass } from '../lib/format'
 
 export default function LogDetail() {
@@ -25,12 +26,21 @@ export default function LogDetail() {
 
   async function quickStatus(s: Status) {
     if (!log) return
-    if (s === 'Closed') {
-      nav(`/logs/${log.id}/edit`)
+    if (s === 'Closed' && (!log.rootCause.trim() || !log.correctiveAction.trim() || !log.evaluation)) {
+      nav(`/logs/${log.id}/edit?status=Closed`)
       toast('ใส่ Root Cause, Corrective Action และผล OK/NG ก่อนปิดงาน')
       return
     }
-    await db.logs.update(log.id, { status: s, updatedAt: Date.now(), closedAt: null, history: [...log.history, { at: Date.now(), by: log.reporter || 'ไม่ระบุ', text: `สถานะ ${log.status} → ${s}` }] })
+    const now = Date.now()
+    const by = String(await getSetting('userName', '')) || REPORTER_DEFAULT
+    const close = s === 'Closed'
+    await db.logs.update(log.id, {
+      status: s,
+      updatedAt: now,
+      closedAt: close ? log.closedAt ?? now : null,
+      completedDate: close && !log.completedDate ? new Date(now - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : log.completedDate,
+      history: [...log.history, { at: now, by, text: `สถานะ ${log.status} → ${s}` }],
+    })
     toast(`เปลี่ยนสถานะเป็น ${s}`)
   }
 
@@ -99,11 +109,8 @@ export default function LogDetail() {
           <dt>กำหนดเสร็จ</dt><dd>{log.dueDate ? fmtDate(log.dueDate) : '-'}</dd>
           <dt>เสร็จจริง</dt><dd>{log.completedDate ? fmtDate(log.completedDate) : '-'}</dd>
         </dl>
-        <div className="chips" aria-label="เปลี่ยนสถานะ">
-          {STATUSES.filter((s) => s !== log.status).map((s) => (
-            <button key={s} type="button" className="chip" onClick={() => quickStatus(s)}>→ {s}</button>
-          ))}
-        </div>
+        <div className="sub">ลากหยดน้ำ หรือแตะสถานะเพื่อเปลี่ยน</div>
+        <StatusSlider value={log.status} onChange={quickStatus} label="เปลี่ยนสถานะ" />
       </section>
 
       <section className="card glass">
