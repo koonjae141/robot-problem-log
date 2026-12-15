@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Combo } from '../components/Combo'
-import { RungView } from '../components/Ladder'
+import { MiniSym, RungView } from '../components/Ladder'
 import { PageHeader, useToast } from '../components/ui'
 import { db, removeSynced, type Photo } from '../lib/db'
 import { addAttachment } from '../lib/files'
@@ -208,10 +208,13 @@ export default function Plc() {
                 <h3>ถูกใช้ที่ ({xref.get(sel)?.length ?? 0})</h3>
                 <div className="xref">
                   {(xref.get(sel) ?? []).map((r, i) => (
-                    <button key={i} type="button" className="xref-item" style={{ ['--d' as string]: `${i * 40}ms` }} onClick={() => jump(r.program, r.rung)}>
-                      <span className={'pill ' + (r.role === 'เขียน' ? 'st-progress' : '')}>{r.role === 'เขียน' ? 'สั่ง (Coil)' : 'อ่าน (Contact)'}</span>
-                      <span>{proj.programs[r.program].title} · Rung {proj.programs[r.program].rungs.slice(0, r.rung + 1).filter((x) => x.kind === 'ladder').length}</span>
-                      <span className="muted">{[r.elem.mnem === 'a' ? 'NO' : r.elem.mnem === 'b' ? 'NC' : r.elem.mnem, ...r.elem.ops.map((o) => o.text)].join(' ')}</span>
+                    <button key={i} type="button" className={'xref-item' + (r.role === 'เขียน' ? ' w' : '')} style={{ ['--d' as string]: `${i * 40}ms` }} onClick={() => jump(r.program, r.rung)}>
+                      <MiniSym e={r.elem} dev={sel} on={r.elem.pos === 'coil' ? !!sim.current?.bit(sel) : !!sim.current?.closed.get(r.elem)} />
+                      <span className="xref-txt">
+                        <b>{proj.programs[r.program].file || proj.programs[r.program].title}</b>
+                        <span>Rung {proj.programs[r.program].rungs.slice(0, r.rung + 1).filter((x) => x.kind === 'ladder').length} · {r.role === 'เขียน' ? 'สั่ง (Coil)' : 'อ่าน (Contact)'}</span>
+                      </span>
+                      <span className="xref-go" aria-hidden="true">›</span>
                     </button>
                   ))}
                 </div>

@@ -115,3 +115,39 @@ export const RungView = memo(function RungView({ rung, no, sim, tick, comments, 
     </svg>
   )
 })
+
+/** Small GX-style symbol of one element (used in the cross-reference list). */
+export function MiniSym({ e, dev, on }: { e: Elem; dev: string; on?: boolean }) {
+  const W = 96
+  const y = 26
+  const cls = 'ms-l' + (on ? ' on' : '')
+  const isContact = e.pos === 'contact' && (e.mnem === 'a' || e.mnem === 'b')
+  const isOut = e.pos === 'coil' && (e.mnem === 'OUT' || /^OUT__/.test(e.mnem)) && !/^[TC]\d+$/.test(dev)
+  const label = [e.mnem.replace(/__\d+$/, ''), ...e.ops.map((o) => o.text)].join(' ')
+  return (
+    <svg className="ms" viewBox={`0 0 ${W} 40`} width={W} height={40} aria-hidden="true">
+      {isContact ? (
+        <>
+          <text x={W / 2} y={11} className="ms-dev">{dev}</text>
+          <path d={`M4 ${y}H40M56 ${y}H92`} className={cls} />
+          <path d={`M40 ${y - 9}V${y + 9}M56 ${y - 9}V${y + 9}`} className={cls} />
+          {e.mnem === 'b' && <path d={`M37 ${y + 9}L59 ${y - 9}`} className={cls} />}
+          {e.edge !== 'a' && <path d={e.edge === 'p' ? `M48 ${y + 6}V${y - 6}m-3 3l3-3 3 3` : `M48 ${y - 6}V${y + 6}m-3 -3l3 3 3-3`} className={cls} fill="none" />}
+        </>
+      ) : isOut ? (
+        <>
+          <text x={W / 2} y={11} className="ms-dev">{dev}</text>
+          <path d={`M4 ${y}H36M60 ${y}H92`} className={cls} />
+          <path d={`M41 ${y - 10}Q34 ${y} 41 ${y + 10}M55 ${y - 10}Q62 ${y} 55 ${y + 10}`} className={cls} fill="none" />
+          {on && <circle cx={48} cy={y} r={3.5} className="ms-dot" />}
+        </>
+      ) : (
+        <>
+          <path d={`M2 ${y - 4}H8M88 ${y - 4}H94`} className={cls} />
+          <rect x={8} y={y - 16} width={80} height={24} rx={6} className={'ms-box' + (on ? ' on' : '')} />
+          <text x={W / 2} y={y} className="ms-boxt">{label.length > 13 ? label.slice(0, 12) + '…' : label}</text>
+        </>
+      )}
+    </svg>
+  )
+}

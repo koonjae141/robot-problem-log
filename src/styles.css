@@ -458,3 +458,26 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 .ld-prog { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; width: 100%; padding: 8px 12px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, 0.05); color: var(--ink); font-weight: 600; cursor: pointer; text-align: left; transition: background 0.3s, transform 0.4s var(--spring); }
 .ld-prog:hover { background: rgba(255, 255, 255, 0.09); }
 .ld-prog:active { transform: scale(0.98); }
+/* side panel spacing + xref with symbols */
+.side-body { padding: 20px 18px 24px; gap: 18px; }
+.side-sec { gap: 14px; }
+.side-sec + .side-sec { padding-top: 18px; }
+.side-fields .field { gap: 8px; }
+.side-panel .row { gap: 10px; }
+.side-panel .xref { max-height: none; overflow: visible; gap: 8px; }
+.side-panel .xref-item { grid-template-columns: 96px 1fr auto; gap: 12px; padding: 8px 12px 8px 6px; border-radius: 16px; transition: background 0.3s, border-color 0.3s, transform 0.4s var(--spring); }
+.side-panel .xref-item:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(169, 207, 242, 0.35); }
+.side-panel .xref-item:active { transform: scale(0.97); }
+.side-panel .xref-item.w { border-color: rgba(127, 182, 232, 0.35); background: rgba(127, 182, 232, 0.08); }
+.xref-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.xref-txt b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xref-txt span { font-size: 12px; color: var(--ink-2); }
+.xref-go { color: var(--ink-2); font-size: 20px; line-height: 1; }
+.ms { display: block; }
+.ms-l { stroke: #cfe3f5; stroke-width: 2; stroke-linecap: round; }
+.ms-l.on { stroke: #4ade80; filter: drop-shadow(0 0 3px rgba(74, 222, 128, 0.7)); }
+.ms-dot { fill: #4ade80; }
+.ms-dev { fill: #e8f2fb; font-size: 11px; font-weight: 600; text-anchor: middle; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.ms-box { fill: rgba(127, 182, 232, 0.12); stroke: #7fb6e8; stroke-width: 1.4; }
+.ms-box.on { fill: rgba(74, 222, 128, 0.2); stroke: #4ade80; }
+.ms-boxt { fill: #e8f2fb; font-size: 10.5px; text-anchor: middle; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
