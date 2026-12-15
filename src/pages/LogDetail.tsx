@@ -65,7 +65,7 @@ export default function LogDetail() {
         <h2>อาการที่พบ</h2>
         <div style={{ whiteSpace: 'pre-wrap', fontSize: 16 }}>{log.symptom}</div>
         <dl className="dl">
-          <dt>พบเมื่อ</dt><dd>{fmtDateTime(log.foundAt)} · กะ {log.shift}</dd>
+          <dt>พบเมื่อ</dt><dd>{fmtDateTime(log.foundAt)}{log.shift ? ` · กะ ${log.shift}` : ""}</dd>
           <dt>เครื่องจักร</dt><dd>{machine ? `${machine.code} · ${machine.name}` : '-'}</dd>
           <dt>Model</dt><dd>{log.model} {log.material && <span className="muted">({log.material})</span>}</dd>
           <dt>Program</dt><dd>{log.mainProgram || '-'} / {log.subProgram || '-'}</dd>

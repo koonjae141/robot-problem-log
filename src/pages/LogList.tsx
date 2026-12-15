@@ -61,10 +61,10 @@ export default function LogList() {
     <div className="page">
       <PageHeader title="รายการปัญหา" sub={`${rows.length} รายการ`} actions={<Link className="btn primary" to="/logs/new">+ บันทึกปัญหา</Link>} />
       <div className="card glass">
-        <label className="row" style={{ gap: 8, padding: '0 14px', borderRadius: 14, border: '1px solid var(--line)', background: 'rgba(255,255,255,.06)' }}>
+        <label className="searchbox">
           <IconSearch />
           <span className="sr">ค้นหา</span>
-          <input className="input" style={{ border: 'none', background: 'transparent', paddingLeft: 0 }} type="search" placeholder="ค้นหา Log No., Model, อาการ, Alarm…" value={q} onChange={(e) => set('q', e.target.value)} />
+          <input className="input" type="search" placeholder="ค้นหา Log No., Model, อาการ, Alarm…" value={q} onChange={(e) => set('q', e.target.value)} />
         </label>
         <div className="chips" aria-label="กรองสถานะ">
           <button type="button" className={'chip' + (!status ? ' on' : '')} onClick={() => set('status', '')}>ทั้งหมด</button>

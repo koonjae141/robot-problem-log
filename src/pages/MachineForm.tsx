@@ -120,7 +120,7 @@ export default function MachineForm() {
           <button type="button" className="btn" onClick={addModel}>เพิ่ม</button>
         </div>
       </section>
-      <section className="card glass row between">
+      <section className="card glass switch-row">
         <div>
           <div style={{ fontWeight: 600 }}>สถานะ Active</div>
           <div className="sub">ปิดเมื่อเลิกใช้ ประวัติปัญหายังอยู่ครบ</div>

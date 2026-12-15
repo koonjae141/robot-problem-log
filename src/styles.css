@@ -200,7 +200,7 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: left .2s; }
 .switch.on { background: rgba(111, 211, 184, 0.6); }
 .switch.on::after { left: 27px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- motion ---------- */
 .mobile-sync { display: none; }
@@ -381,3 +381,10 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 .xref { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .xref-item { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; text-align: left; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: inherit; cursor: pointer; }
 .xref-item .muted { grid-column: 1 / -1; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+
+/* search field: icon + input on one line */
+.searchbox { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: var(--r-md); border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); transition: border 0.2s, background 0.2s; }
+.searchbox:focus-within { border-color: rgba(169, 207, 242, 0.7); background: rgba(255, 255, 255, 0.1); }
+.searchbox > svg { flex: none; color: var(--ink-2); }
+.searchbox > .input { flex: 1; min-width: 0; width: auto; border: none; background: transparent; padding-left: 0; }
+.card.switch-row { flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
