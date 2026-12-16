@@ -9,6 +9,7 @@ import { useSyncStatus } from '../components/SyncBadge'
 import { getConfig, resetSyncCursor, syncNow, testConnection } from '../lib/sync'
 import { applyImport, planImport, type ImportPlan } from '../lib/importExcel'
 import { fmtDateTime } from '../lib/format'
+import { useInstall } from '../lib/install'
 
 export default function Settings() {
   const toast = useToast()
@@ -21,6 +22,7 @@ export default function Settings() {
   const deviceTag = useLiveQuery(() => getSetting('deviceTag', ''), [])
   const lite = useLiveQuery(() => getSetting('lite', false), [])
   const sync = useSyncStatus()
+  const inst = useInstall()
   const xlsRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const machineCodes = useLiveQuery(async () => new Map((await db.machines.toArray()).map((m) => [m.id, m.code])), [])
@@ -127,6 +129,19 @@ export default function Settings() {
         <Link className="quick-item glass" to="/plc"><IconLadder /><span>PLC Ladder</span></Link>
         <Link className="quick-item glass" to="/master"><IconDb /><span>Master Data</span></Link>
       </nav>
+
+      <section className="card glass">
+        <div className="card-head">
+          <h2>ติดตั้งเป็นแอป</h2>
+          {inst.installed ? <span className="pill st-closed">ติดตั้งแล้ว</span> : inst.canInstall ? <button type="button" className="btn small primary" onClick={() => inst.install()}>ติดตั้งแอป</button> : null}
+        </div>
+        {!inst.installed && !inst.canInstall && (
+          <div className="sub">
+            Android / แท็บเล็ต: เปิดลิงก์ด้วย <b>Chrome</b> (ไม่ใช่ในแอป LINE หรือ Facebook) แล้วกดเมนู ⋮ มุมขวาบน เลือก “ติดตั้งแอป” หรือ “เพิ่มลงหน้าจอหลัก” ·
+            iPhone / iPad: เปิดด้วย Safari กดปุ่มแชร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”
+          </div>
+        )}
+      </section>
 
       <section className="card glass">
         <div className="row between">

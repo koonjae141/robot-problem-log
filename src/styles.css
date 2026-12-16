@@ -205,10 +205,10 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 /* ---------- motion ---------- */
 .mobile-sync { display: none; }
 .route { display: flex; flex-direction: column; gap: 18px; }
-.route-fwd { animation: inR 0.45s var(--ease) both; }
-.route-back { animation: inL 0.45s var(--ease) both; }
-@keyframes inR { from { opacity: 0; transform: translateX(28px) scale(0.985); filter: blur(4px); } }
-@keyframes inL { from { opacity: 0; transform: translateX(-28px) scale(0.985); filter: blur(4px); } }
+.route-fwd { animation: inR 0.45s var(--ease) backwards; }
+.route-back { animation: inL 0.45s var(--ease) backwards; }
+@keyframes inR { from { opacity: 0; transform: translateX(28px) scale(0.985); } }
+@keyframes inL { from { opacity: 0; transform: translateX(-28px) scale(0.985); } }
 @keyframes iconpop { 0% { transform: scale(1); } 40% { transform: scale(1.25) translateY(-2px); } 100% { transform: scale(1); } }
 @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.08); } 100% { transform: scale(1); } }
 @keyframes inUp { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
@@ -487,3 +487,9 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 .qr-box img { border-radius: 14px; background: #fff; padding: 8px; }
 .qr-box .sub { flex: 1; min-width: 200px; }
 .sync-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r-md); border: 1px solid rgba(245, 192, 96, 0.45); background: rgba(245, 192, 96, 0.1); color: var(--ink); }
+
+/* touch tablets/phones: lighter glass so the GPU doesn't run out of layers */
+@media (pointer: coarse) { :root { --blur: blur(14px) saturate(140%); } }
+.crash { margin: 40px auto; max-width: 520px; display: flex; flex-direction: column; gap: 12px; padding: 22px; }
+.crash pre { white-space: pre-wrap; font-size: 12px; color: #ffb4b4; background: rgba(0,0,0,.25); padding: 10px; border-radius: 10px; max-height: 200px; overflow: auto; }
+.install-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r-md); border: 1px solid rgba(127, 182, 232, 0.45); background: rgba(127, 182, 232, 0.1); }

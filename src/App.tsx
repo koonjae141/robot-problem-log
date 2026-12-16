@@ -5,6 +5,8 @@ import { SyncBadge } from './components/SyncBadge'
 import { ToastProvider } from './components/ui'
 import { getSetting } from './lib/db'
 import { startSync } from './lib/sync'
+import { Guard } from './components/Guard'
+import './lib/install'
 import Dashboard from './pages/Dashboard'
 import LogDetail from './pages/LogDetail'
 import LogForm from './pages/LogForm'
@@ -81,6 +83,7 @@ function Shell() {
         <main className="main">
           <div className="mobile-sync"><SyncBadge compact /></div>
           <div key={path} className={'route route-' + dir}>
+            <Guard resetKey={path}>
             <Routes location={loc}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/logs" element={<LogList />} />
@@ -97,6 +100,7 @@ function Shell() {
               <Route path="/setup" element={<Setup />} />
               <Route path="*" element={<Dashboard />} />
             </Routes>
+            </Guard>
           </div>
         </main>
       </div>

@@ -4,6 +4,7 @@ import { Thumb } from '../components/Photos'
 import { PageHeader } from '../components/ui'
 import { CountUp } from '../components/CountUp'
 import { useSyncStatus } from '../components/SyncBadge'
+import { useInstall } from '../lib/install'
 import { db } from '../lib/db'
 import { LogItem } from './LogList'
 
@@ -20,6 +21,7 @@ export default function Dashboard() {
   }, [])
 
   const sync = useSyncStatus()
+  const inst = useInstall()
   if (!logs || !machines) return null
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
@@ -58,6 +60,12 @@ export default function Dashboard() {
           <span><b>เครื่องนี้ยังไม่เชื่อมฐานข้อมูลออนไลน์</b> · ข้อมูลยังไม่ตรงกับเครื่องอื่น</span>
           <span className="btn small primary">เชื่อมเลย</span>
         </Link>
+      )}
+      {inst.canInstall && (
+        <div className="install-banner">
+          <span><b>ติดตั้งเป็นแอป</b> · เปิดจากหน้าจอโฮมได้ เต็มจอ ใช้ออฟไลน์ได้</span>
+          <button type="button" className="btn small primary" onClick={() => inst.install()}>ติดตั้ง</button>
+        </div>
       )}
       <section className="kpis" aria-label="ตัวชี้วัด">
         <Link to="/logs?status=Open" className="kpi glass" style={{ color: 'inherit' }}>

@@ -15,6 +15,7 @@ export default defineConfig({
         short_name: 'RobotLog',
         description: 'บันทึกปัญหา Robot ไลน์ Die Casting',
         lang: 'th',
+        id: './',
         start_url: './',
         scope: './',
         display: 'standalone',
