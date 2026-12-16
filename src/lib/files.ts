@@ -22,11 +22,11 @@ async function fileIcon(label: string, name: string): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('icon'))), 'image/jpeg', 0.8))
 }
 
-export async function addAttachment(ownerType: Photo['ownerType'], ownerId: string, file: File, caption = ''): Promise<string> {
+export async function addAttachment(ownerType: Photo['ownerType'], ownerId: string, file: File, caption = '', max = 1600): Promise<string> {
   const id = uid()
   const now = Date.now()
   if (file.type.startsWith('image/')) {
-    const { blob, thumb } = await processPhoto(file)
+    const { blob, thumb } = await processPhoto(file, max)
     await db.photos.add({ id, ownerType, ownerId, tag: 'file', caption: caption || file.name, blob, thumb, createdAt: now, name: file.name, mime: 'image/jpeg' })
   } else {
     const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4)

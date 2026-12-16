@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lightbox, PhotoTile } from '../components/Photos'
+import { addAttachment, openAttachment } from '../lib/files'
 import { StatusSlider } from '../components/StatusSlider'
 import { PageHeader, Sheet, useToast } from '../components/ui'
 import { db, getSetting, REPORTER_DEFAULT, removeSynced, type Photo, type Status } from '../lib/db'
@@ -16,13 +17,37 @@ export default function LogDetail() {
   const photos = useLiveQuery(() => db.photos.where('[ownerType+ownerId]').equals(['log', id!]).sortBy('createdAt'), [id])
   const [open, setOpen] = useState<Photo | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
+  const [attaching, setAttaching] = useState('')
+  const reportRef = useRef<HTMLInputElement>(null)
 
   if (log === undefined) return null
   if (log === null || !log) return <div className="empty glass">ไม่พบบันทึกนี้ <Link to="/logs">กลับไปรายการ</Link></div>
 
   const before = (photos ?? []).filter((p) => p.tag === 'before')
   const after = (photos ?? []).filter((p) => p.tag === 'after')
-  const others = (photos ?? []).filter((p) => p.tag !== 'before' && p.tag !== 'after')
+  const reports = (photos ?? []).filter((p) => p.tag === 'file')
+  const others = (photos ?? []).filter((p) => p.tag !== 'before' && p.tag !== 'after' && p.tag !== 'file')
+  const show = (p: Photo) => (p.mime && !p.mime.startsWith('image/') ? openAttachment(p) : setOpen(p))
+
+  async function attachReports(list: FileList | null) {
+    if (!log || !list?.length) return
+    const files = [...list]
+    const day = new Date().toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })
+    try {
+      for (let i = 0; i < files.length; i++) {
+        setAttaching(`กำลังแนบ ${i + 1}/${files.length}…`)
+        await addAttachment('log', log.id, files[i], `รายงาน ${day}${files.length > 1 ? ` (${i + 1})` : ''}`, 2400)
+      }
+      const now = Date.now()
+      const by = String(await getSetting('userName', '')) || REPORTER_DEFAULT
+      await db.logs.update(log.id, { updatedAt: now, history: [...log.history, { at: now, by, text: `แนบรูปรายงาน ${files.length} ไฟล์` }] })
+      toast(`แนบรูปรายงาน ${files.length} ไฟล์แล้ว`)
+    } catch (e) {
+      toast('แนบไม่สำเร็จ: ' + (e as Error).message)
+    } finally {
+      setAttaching('')
+    }
+  }
 
   async function quickStatus(s: Status) {
     if (!log) return
@@ -77,8 +102,21 @@ export default function LogDetail() {
       </section>
 
       <section className="card glass">
-        <h2>รูปภาพ ({photos?.length ?? 0})</h2>
-        {(photos?.length ?? 0) === 0 ? (
+        <div className="card-head">
+          <h2>รูปรายงาน / ไฟล์ ({reports.length})</h2>
+          <button type="button" className="btn small primary" disabled={!!attaching} onClick={() => reportRef.current?.click()}>{attaching || '+ แนบรูปรายงาน'}</button>
+        </div>
+        <input ref={reportRef} type="file" accept="image/*,application/pdf" multiple className="sr" tabIndex={-1} aria-hidden="true" onChange={(e) => { attachReports(e.target.files); e.target.value = '' }} />
+        {reports.length ? (
+          <div className="photos">{reports.map((p) => <PhotoTile key={p.id} p={p} onClick={() => show(p)} />)}</div>
+        ) : (
+          <div className="sub">ถ่ายหรือเลือกรูปใบ Trial Report / รายงานที่เขียนมือ แนบเข้าบันทึกนี้ได้ทีละหลายรูป (PDF ได้)</div>
+        )}
+      </section>
+
+      <section className="card glass">
+        <h2>รูปภาพ ({(photos?.length ?? 0) - reports.length})</h2>
+        {(photos?.length ?? 0) - reports.length === 0 ? (
           <div className="empty">ยังไม่มีรูป <Link to={`/logs/${log.id}/edit`}>เพิ่มรูป</Link></div>
         ) : (
           <>
@@ -94,7 +132,7 @@ export default function LogDetail() {
                 {!after.length && <div className="sub">—</div>}
               </div>
             </div>
-            {others.length > 0 && <div className="photos">{others.map((p) => <PhotoTile key={p.id} p={p} onClick={() => setOpen(p)} />)}</div>}
+            {others.length > 0 && <div className="photos">{others.map((p) => <PhotoTile key={p.id} p={p} onClick={() => show(p)} />)}</div>}
           </>
         )}
       </section>

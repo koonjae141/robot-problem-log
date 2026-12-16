@@ -29,9 +29,9 @@ async function resize(src: ImageBitmap | HTMLImageElement, max: number, quality:
 }
 
 /** Shrinks a camera photo to max 1600 px (JPEG) and makes a 400 px thumbnail. */
-export async function processPhoto(file: Blob): Promise<{ blob: Blob; thumb: Blob }> {
+export async function processPhoto(file: Blob, max = 1600): Promise<{ blob: Blob; thumb: Blob }> {
   const bmp = await loadBitmap(file)
-  const blob = await resize(bmp, 1600, 0.82)
+  const blob = await resize(bmp, max, max > 1600 ? 0.85 : 0.82)
   const thumb = await resize(bmp, 400, 0.75)
   if ('close' in bmp) bmp.close()
   return { blob, thumb }
