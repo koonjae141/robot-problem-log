@@ -481,3 +481,9 @@ table.t td .input { min-height: 40px; padding: 8px 10px; font-size: 14px; }
 .ms-box { fill: rgba(127, 182, 232, 0.12); stroke: #7fb6e8; stroke-width: 1.4; }
 .ms-box.on { fill: rgba(74, 222, 128, 0.2); stroke: #4ade80; }
 .ms-boxt { fill: #e8f2fb; font-size: 10.5px; text-anchor: middle; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.connect-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: var(--r-md); border: 1px solid rgba(245, 192, 96, 0.45); background: rgba(245, 192, 96, 0.08); }
+.connect-box .input { flex: 1; min-width: 0; }
+.qr-box { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 14px; border-radius: var(--r-md); background: rgba(255, 255, 255, 0.05); animation: dropIn 0.6s cubic-bezier(0.22, 1.28, 0.32, 1); }
+.qr-box img { border-radius: 14px; background: #fff; padding: 8px; }
+.qr-box .sub { flex: 1; min-width: 200px; }
+.sync-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: var(--r-md); border: 1px solid rgba(245, 192, 96, 0.45); background: rgba(245, 192, 96, 0.1); color: var(--ink); }

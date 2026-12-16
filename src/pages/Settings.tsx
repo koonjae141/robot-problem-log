@@ -43,9 +43,32 @@ export default function Settings() {
     getConfig().then(setSb)
   }, [])
 
-  async function saveSupabase() {
-    const url = sb.url.trim().replace(/\/+$/, '')
-    const key = sb.key.trim()
+  const [paste, setPaste] = useState('')
+  const [qr, setQr] = useState('')
+  function setupLink() {
+    const base = location.href.split('#')[0]
+    return `${base}#/setup?u=${encodeURIComponent(sb.url.trim())}&k=${encodeURIComponent(sb.key.trim())}`
+  }
+  async function toggleQr() {
+    if (qr) return setQr('')
+    const QR = await import('qrcode')
+    setQr(await QR.toDataURL(setupLink(), { margin: 1, width: 560, errorCorrectionLevel: 'L', color: { dark: '#0B1622', light: '#ffffff' } }))
+  }
+  async function connectFromPaste() {
+    const t = paste.trim()
+    const q = t.includes('?') ? t.slice(t.indexOf('?') + 1) : ''
+    const sp = new URLSearchParams(q)
+    const u = sp.get('u') ?? ''
+    const k = sp.get('k') ?? ''
+    if (!u || !k) return setSbMsg('ลิงก์ไม่ถูกต้อง ให้คัดลอก "ลิงก์ตั้งค่า" จากเครื่องที่เชื่อมแล้วมาวาง')
+    setSb({ url: u, key: k })
+    setPaste('')
+    await saveSupabase(u, k)
+  }
+
+  async function saveSupabase(u?: string, k?: string) {
+    const url = (u ?? sb.url).trim().replace(/\/+$/, '')
+    const key = (k ?? sb.key).trim()
     if (!url || !key) {
       await setSetting('sbUrl', '')
       await setSetting('sbKey', '')
@@ -66,8 +89,7 @@ export default function Settings() {
   }
 
   async function copySetupLink() {
-    const base = location.href.split('#')[0]
-    const link = `${base}#/setup?u=${encodeURIComponent(sb.url.trim())}&k=${encodeURIComponent(sb.key.trim())}`
+    const link = setupLink()
     try {
       await navigator.clipboard.writeText(link)
       setCopied(true)
@@ -115,6 +137,16 @@ export default function Settings() {
           ข้อมูลและรูปบันทึกในเครื่องก่อนเสมอ (ใช้ offline ได้) แล้วซิงค์ขึ้น Supabase อัตโนมัติเมื่อมีเน็ต ทุกเครื่องที่ใส่ค่าเดียวกันจะเห็นข้อมูลชุดเดียวกัน
           ตั้งค่าครั้งแรก: สร้างโปรเจคที่ supabase.com แล้วรันไฟล์ <a href="https://github.com/koonjae141/robot-problem-log/blob/main/supabase/schema.sql" target="_blank" rel="noreferrer">supabase/schema.sql</a> ใน SQL Editor จากนั้นคัดลอก Project URL และ anon public key จาก Project Settings → API มาใส่ด้านล่าง
         </div>
+        {sync.state === 'off' && (
+          <div className="connect-box">
+            <b>เชื่อมเครื่องนี้ให้เห็นข้อมูลชุดเดียวกับเครื่องอื่น</b>
+            <span className="sub">บนเครื่องที่เชื่อมแล้ว กด “คัดลอกลิงก์ตั้งค่า” หรือ “แสดง QR” แล้วส่งลิงก์มาเครื่องนี้ (เช่นทาง LINE) วางลงช่องนี้ หรือสแกน QR ด้วยกล้อง</span>
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <input className="input" autoComplete="off" value={paste} onChange={(e) => setPaste(e.target.value)} placeholder="วางลิงก์ตั้งค่าที่นี่" />
+              <button type="button" className="btn primary" disabled={!paste.trim()} onClick={connectFromPaste}>เชื่อม</button>
+            </div>
+          </div>
+        )}
         <Field label="Project URL">
           <input className="input" inputMode="url" autoComplete="off" value={sb.url} onChange={(e) => setSb({ ...sb, url: e.target.value })} placeholder="https://xxxx.supabase.co" />
         </Field>
@@ -123,10 +155,17 @@ export default function Settings() {
         </Field>
         {sbMsg && <div role="status" className={sbMsg.startsWith('เชื่อม') || sbMsg.startsWith('กำลัง') || sbMsg.startsWith('ปิด') ? 'sub' : 'err'}>{sbMsg}</div>}
         <div className="row">
-          <button type="button" className="btn primary" onClick={saveSupabase}>ทดสอบและบันทึก</button>
+          <button type="button" className="btn primary" onClick={() => saveSupabase()}>ทดสอบและบันทึก</button>
           <button type="button" className="btn" disabled={sync.state === 'off'} onClick={() => syncNow()}>ซิงค์ตอนนี้</button>
           <button type="button" className="btn" disabled={sync.state === 'off' || !sb.url} onClick={copySetupLink}>{copied ? 'คัดลอกแล้ว ✓' : 'คัดลอกลิงก์ตั้งค่าเครื่องอื่น'}</button>
+          <button type="button" className="btn" disabled={sync.state === 'off' || !sb.url} onClick={toggleQr}>{qr ? 'ซ่อน QR' : 'แสดง QR'}</button>
         </div>
+        {qr && (
+          <div className="qr-box">
+            <img src={qr} alt="QR ลิงก์ตั้งค่า Supabase" width={240} height={240} />
+            <span className="sub">สแกนด้วยกล้องมือถือ แล้วเปิดลิงก์ เครื่องนั้นจะเชื่อมและดึงข้อมูลทั้งหมดอัตโนมัติ · ถ้าใช้แอปที่ “เพิ่มลงหน้าจอโฮม” บน iPhone ให้คัดลอกลิงก์ไปวางในช่องตั้งค่าของแอปแทน (Safari กับแอปบนหน้าจอโฮมเก็บข้อมูลแยกกัน)</span>
+          </div>
+        )}
         <div className="sub">
           รอส่งขึ้น Supabase: {sync.pending} รายการ · ลิงก์ตั้งค่ามี key อยู่ในลิงก์ ส่งเฉพาะในทีม ·{' '}
           <button type="button" className="linkbtn" disabled={sync.state === 'off'} onClick={async () => { await resetSyncCursor(); syncNow() }}>ดึงข้อมูลทั้งหมดใหม่</button>

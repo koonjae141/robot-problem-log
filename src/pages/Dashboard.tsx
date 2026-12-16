@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Thumb } from '../components/Photos'
 import { PageHeader } from '../components/ui'
 import { CountUp } from '../components/CountUp'
+import { useSyncStatus } from '../components/SyncBadge'
 import { db } from '../lib/db'
 import { LogItem } from './LogList'
 
@@ -18,6 +19,7 @@ export default function Dashboard() {
     return out
   }, [])
 
+  const sync = useSyncStatus()
   if (!logs || !machines) return null
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
@@ -51,6 +53,12 @@ export default function Dashboard() {
         sub={now.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}
         actions={<Link className="btn primary" to="/logs/new">+ บันทึกปัญหา</Link>}
       />
+      {sync.state === 'off' && (
+        <Link to="/settings" className="sync-banner">
+          <span><b>เครื่องนี้ยังไม่เชื่อมฐานข้อมูลออนไลน์</b> · ข้อมูลยังไม่ตรงกับเครื่องอื่น</span>
+          <span className="btn small primary">เชื่อมเลย</span>
+        </Link>
+      )}
       <section className="kpis" aria-label="ตัวชี้วัด">
         <Link to="/logs?status=Open" className="kpi glass" style={{ color: 'inherit' }}>
           <div className="l">งานเปิดอยู่ (Open)</div>
