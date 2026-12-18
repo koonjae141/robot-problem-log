@@ -7,6 +7,7 @@ import { getSetting } from './lib/db'
 import { startSync } from './lib/sync'
 import { Guard } from './components/Guard'
 import { PullRefresh } from './components/PullRefresh'
+import { DbWatch } from './components/DbWatch'
 import { Badge } from './components/Micro'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './lib/db'
@@ -154,6 +155,7 @@ export default function App() {
         <div className={lite ? 'lite' : ''}>
           <div className="bg" aria-hidden="true"><i /><i /><i /></div>
           <Guard resetKey="shell"><Shell /></Guard>
+          <DbWatch />
         </div>
       </ToastProvider>
     </HashRouter>
