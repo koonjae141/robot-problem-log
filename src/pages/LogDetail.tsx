@@ -18,6 +18,11 @@ export default function LogDetail() {
   const [open, setOpen] = useState<Photo | null>(null)
   const [confirmDel, setConfirmDel] = useState(false)
   const [attaching, setAttaching] = useState('')
+  const used = useLiveQuery(async () => {
+    const out: { spareId: string; name: string; partNo: string; unit: string; type: string; qty: number; at: number }[] = []
+    for (const sp of await db.spares.toArray()) for (const m of sp.moves ?? []) if (m.logId === id) out.push({ spareId: sp.id, name: sp.name, partNo: sp.partNo, unit: sp.unit, type: m.type, qty: m.qty, at: m.at })
+    return out.sort((a, b) => a.at - b.at)
+  }, [id])
   const reportRef = useRef<HTMLInputElement>(null)
 
   if (log === undefined) return null
@@ -149,6 +154,22 @@ export default function LogDetail() {
         </dl>
         <div className="sub">ลากหยดน้ำ หรือแตะสถานะเพื่อเปลี่ยน</div>
         <StatusSlider value={log.status} onChange={quickStatus} label="เปลี่ยนสถานะ" />
+      </section>
+
+      <section className="card glass">
+        <div className="card-head">
+          <h2>อะไหล่ที่ใช้ ({used?.length ?? 0})</h2>
+          <Link className="btn small" to={`/spares?log=${log.id}&m=${log.machineId}`}>+ เบิกอะไหล่</Link>
+        </div>
+        {!used?.length && <div className="sub">ยังไม่มีการเบิกอะไหล่สำหรับงานนี้</div>}
+        <div className="moves">
+          {(used ?? []).map((u, i) => (
+            <Link key={i} to={`/spares/${u.spareId}`} className={'move ' + u.type} style={{ color: 'inherit' }}>
+              <span className="mv-q">{u.type === 'out' ? '−' : u.type === 'in' ? '+' : '='}{u.qty}</span>
+              <span className="mv-t"><b>{u.name}</b><span className="sub">{u.partNo ? u.partNo + ' · ' : ''}{u.qty} {u.unit} · {fmtDateTime(new Date(u.at).toISOString())}</span></span>
+            </Link>
+          ))}
+        </div>
       </section>
 
       <section className="card glass">

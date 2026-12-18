@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { IconCalendar, IconDb, IconGear, IconHome, IconLadder, IconList, IconPlus, IconRobot } from './components/Icons'
+import { IconCalendar, IconDb, IconGear, IconHome, IconLadder, IconList, IconPlus, IconRobot, IconBox } from './components/Icons'
 import { SyncBadge } from './components/SyncBadge'
 import { ToastProvider } from './components/ui'
 import { getSetting } from './lib/db'
@@ -18,6 +18,8 @@ import PlanPage from './pages/Plan'
 import Plc from './pages/Plc'
 import Settings from './pages/Settings'
 import Setup from './pages/Setup'
+import Spares from './pages/Spares'
+import SpareForm from './pages/SpareForm'
 
 const NAV = [
   { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
@@ -25,6 +27,7 @@ const NAV = [
   { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
   { to: '/plan', label: 'แผนผลิต / Gantt', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
+  { to: '/spares', label: 'อะไหล่ Robot', icon: <IconBox />, match: (p: string) => p.startsWith('/spares') },
   { to: '/plc', label: 'PLC Ladder', icon: <IconLadder />, match: (p: string) => p.startsWith('/plc') },
   { to: '/master', label: 'Master Data', icon: <IconDb />, match: (p: string) => p.startsWith('/master') },
   { to: '/settings', label: 'ตั้งค่า / Export', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/setup') },
@@ -35,7 +38,7 @@ const TABS = [
   { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
   { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new', plus: true },
   { to: '/plan', label: 'แผนผลิต', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
-  { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') },
+  { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') || p.startsWith('/spares') },
 ]
 
 // Rough order of screens, so a page slides in from the side it "comes from".
@@ -96,6 +99,9 @@ function Shell() {
               <Route path="/master" element={<Master />} />
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/plc" element={<Plc />} />
+              <Route path="/spares" element={<Spares />} />
+              <Route path="/spares/new" element={<SpareForm />} />
+              <Route path="/spares/:id" element={<SpareForm />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/setup" element={<Setup />} />
               <Route path="*" element={<Dashboard />} />

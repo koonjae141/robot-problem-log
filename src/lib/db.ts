@@ -94,9 +94,43 @@ export interface Plan {
 }
 export const planId = (machineId: string, date: string) => `pl-${machineId}-${date}`
 
+/** One stock movement of a spare part. qty is always positive; 'adjust' sets the count to qty. */
+export interface SpareMove {
+  at: number
+  type: 'in' | 'out' | 'adjust'
+  qty: number
+  by: string
+  note: string
+  logId?: string
+  logNo?: string
+}
+
+/** Robot spare part kept in stock. machineId '' = shared by all machines. */
+export interface Spare {
+  id: string
+  partNo: string
+  name: string
+  machineId: string
+  category: string
+  maker: string
+  spec: string
+  location: string
+  qty: number
+  minQty: number
+  unit: string
+  price: number | null
+  supplier: string
+  note: string
+  moves: SpareMove[]
+  createdAt: number
+  updatedAt: number
+}
+export const DEFAULT_SPARE_CATEGORIES = ['Gripper / Finger', 'Suction / Vacuum', 'Sensor', 'Cylinder / Valve', 'Cable / Connector', 'Servo / Motor', 'Reducer / Gear', 'Battery', 'Grease / Filter', 'อื่นๆ']
+export const SPARE_UNITS = ['ชิ้น', 'ชุด', 'ตัว', 'เส้น', 'ม้วน', 'กล่อง', 'เมตร']
+
 export interface Photo {
   id: string
-  ownerType: 'log' | 'machine' | 'plan' | 'plc'
+  ownerType: 'log' | 'machine' | 'plan' | 'plc' | 'spare'
   ownerId: string
   /** attachments that are not photos (PDF, Excel, PLC project) keep their own type and name */
   mime?: string
@@ -127,8 +161,8 @@ export interface Tombstone {
   at: number
 }
 
-export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting' | 'plan'
-export const SHARED_SETTINGS = ['categories', 'lines', 'machineTypes']
+export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting' | 'plan' | 'spare'
+export const SHARED_SETTINGS = ['categories', 'lines', 'machineTypes', 'spareCategories']
 
 export const db = new Dexie('robot-problem-log') as Dexie & {
   machines: EntityTable<Machine, 'id'>
@@ -139,6 +173,7 @@ export const db = new Dexie('robot-problem-log') as Dexie & {
   settings: EntityTable<Setting, 'key'>
   tombstones: EntityTable<Tombstone, 'key'>
   plans: EntityTable<Plan, 'id'>
+  spares: EntityTable<Spare, 'id'>
 }
 
 db.version(1).stores({
@@ -189,6 +224,12 @@ db.version(3).stores({}).upgrade(async (tx) => {
 })
 
 db.version(4).stores({ plans: 'id, machineId, date, _dirty' })
+db.version(5)
+  .stores({ spares: 'id, partNo, machineId, category, _dirty' })
+  .upgrade(async (tx) => {
+    // older app versions skipped unknown record kinds; pull everything once so spares saved elsewhere arrive
+    await tx.table('settings').put({ key: 'syncSeq', value: 0 })
+  })
 
 export const SYNC_TABLES: [SyncKind, string][] = [
   ['machine', 'machines'],
@@ -198,6 +239,7 @@ export const SYNC_TABLES: [SyncKind, string][] = [
   ['photo', 'photos'],
   ['setting', 'settings'],
   ['plan', 'plans'],
+  ['spare', 'spares'],
 ]
 
 function notifyLocalChange() {
@@ -225,7 +267,7 @@ for (const [kind, name] of SYNC_TABLES) {
 }
 
 /** Delete a synced row and leave a tombstone so the delete reaches other devices. */
-export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' | 'programs' | 'logs' | 'photos', id: string) {
+export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' | 'programs' | 'logs' | 'photos' | 'plans' | 'spares', id: string) {
   await db.transaction('rw', db.table(table), db.tombstones, async () => {
     await db.table(table).delete(id)
     await db.tombstones.put({ key: `${kind}:${id}`, kind, id, at: Date.now() })

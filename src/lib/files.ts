@@ -1,4 +1,4 @@
-import { db, uid, type Photo } from './db'
+import { db, uid, type Photo, type PhotoTag } from './db'
 import { processPhoto } from './image'
 
 /** A small JPEG "icon" for files that are not pictures (so sync and lists can treat them like photos). */
@@ -22,12 +22,12 @@ async function fileIcon(label: string, name: string): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('icon'))), 'image/jpeg', 0.8))
 }
 
-export async function addAttachment(ownerType: Photo['ownerType'], ownerId: string, file: File, caption = '', max = 1600): Promise<string> {
+export async function addAttachment(ownerType: Photo['ownerType'], ownerId: string, file: File, caption = '', max = 1600, tag: PhotoTag = 'file'): Promise<string> {
   const id = uid()
   const now = Date.now()
   if (file.type.startsWith('image/')) {
     const { blob, thumb } = await processPhoto(file, max)
-    await db.photos.add({ id, ownerType, ownerId, tag: 'file', caption: caption || file.name, blob, thumb, createdAt: now, name: file.name, mime: 'image/jpeg' })
+    await db.photos.add({ id, ownerType, ownerId, tag, caption: caption || (tag === 'file' ? file.name : ''), blob, thumb, createdAt: now, name: file.name, mime: 'image/jpeg' })
   } else {
     const ext = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4)
     const thumb = await fileIcon(ext, file.name)
