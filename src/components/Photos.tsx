@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PhotoTag } from '../lib/db'
 import { useBlobUrl } from '../lib/hooks'
 import { processPhoto } from '../lib/image'
@@ -32,8 +32,45 @@ export function PhotoTile({ p, onClick }: { p: { thumb: Blob; tag: PhotoTag; cap
   )
 }
 
-export function Lightbox({ blob, caption, onClose, children }: { blob: Blob; caption?: string; onClose: () => void; children?: React.ReactNode }) {
-  const url = useBlobUrl(blob)
+type GalleryItem = { id: string; blob: Blob; caption?: string; tag?: PhotoTag }
+
+function Slide({ it }: { it: GalleryItem }) {
+  const url = useBlobUrl(it.blob)
+  return <div className="g-slide">{url && <img src={url} alt={it.caption || 'รูปภาพ'} draggable={false} />}</div>
+}
+
+/** Full photo. With `items`, swipe sideways through all of them (snap gallery). */
+export function Lightbox({ blob, caption, onClose, children, items, startId }: { blob: Blob; caption?: string; onClose: () => void; children?: React.ReactNode; items?: GalleryItem[]; startId?: string }) {
+  const url = useBlobUrl(items && items.length > 1 ? undefined : blob)
+  const strip = useRef<HTMLDivElement>(null)
+  const [idx, setIdx] = useState(() => Math.max(0, items?.findIndex((i) => i.id === startId) ?? 0))
+  useEffect(() => {
+    const el = strip.current
+    if (!el) return
+    el.scrollLeft = idx * el.clientWidth
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  if (items && items.length > 1) {
+    const go = (i: number) => strip.current?.scrollTo({ left: i * strip.current.clientWidth, behavior: 'smooth' })
+    const cur = items[idx]
+    return (
+      <Sheet onClose={onClose} label="ดูรูป">
+        <div className="gallery">
+          <div className="g-strip" ref={strip} onScroll={(e) => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== idx) setIdx(i) }}>
+            {items.map((it) => <Slide key={it.id} it={it} />)}
+          </div>
+          {idx > 0 && <button type="button" className="g-nav prev" aria-label="รูปก่อนหน้า" onClick={() => go(idx - 1)}>‹</button>}
+          {idx < items.length - 1 && <button type="button" className="g-nav next" aria-label="รูปถัดไป" onClick={() => go(idx + 1)}>›</button>}
+        </div>
+        <div className="g-dots" aria-label={`รูปที่ ${idx + 1} จาก ${items.length}`}>
+          {items.map((it, i) => <button key={it.id} type="button" className={i === idx ? 'on' : ''} aria-label={`รูปที่ ${i + 1}`} onClick={() => go(i)} />)}
+        </div>
+        <div className="muted">{idx + 1}/{items.length}{cur?.tag ? ` · ${TAG_LABEL[cur.tag]}` : ''}{cur?.caption ? ` · ${cur.caption}` : ''}</div>
+        {children}
+        <button type="button" className="btn" onClick={onClose}>ปิด</button>
+      </Sheet>
+    )
+  }
   return (
     <Sheet onClose={onClose} label="ดูรูป">
       <div className="lightbox">{url && <img src={url} alt={caption || 'รูปภาพ'} />}</div>

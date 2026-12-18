@@ -6,6 +6,10 @@ import { ToastProvider } from './components/ui'
 import { getSetting } from './lib/db'
 import { startSync } from './lib/sync'
 import { Guard } from './components/Guard'
+import { PullRefresh } from './components/PullRefresh'
+import { Badge } from './components/Micro'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from './lib/db'
 import './lib/install'
 import Dashboard from './pages/Dashboard'
 import LogDetail from './pages/LogDetail'
@@ -19,12 +23,13 @@ import Plc from './pages/Plc'
 import Settings from './pages/Settings'
 import Setup from './pages/Setup'
 import Spares from './pages/Spares'
+import Board from './pages/Board'
 import SpareForm from './pages/SpareForm'
 
 const NAV = [
   { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
   { to: '/logs/new', label: 'บันทึกปัญหา', icon: <IconPlus />, match: (p: string) => p === '/logs/new' },
-  { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
+  { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
   { to: '/plan', label: 'แผนผลิต / Gantt', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
   { to: '/spares', label: 'อะไหล่ Robot', icon: <IconBox />, match: (p: string) => p.startsWith('/spares') },
@@ -35,7 +40,7 @@ const NAV = [
 
 const TABS = [
   { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
-  { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => p.startsWith('/logs') && p !== '/logs/new' },
+  { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
   { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new', plus: true },
   { to: '/plan', label: 'แผนผลิต', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') || p.startsWith('/spares') },
@@ -57,6 +62,13 @@ function Shell() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [path])
 
+  const counts = useLiveQuery(async () => {
+    const open = await db.logs.where('status').notEqual('Closed').count()
+    const low = (await db.spares.toArray()).filter((s) => s.qty <= s.minQty).length
+    return { open, low }
+  }, [])
+  const badge = (to: string) =>
+    to === '/logs' ? <Badge n={counts?.open ?? 0} /> : to === '/spares' ? <Badge n={counts?.low ?? 0} tone="warn" /> : to === '/settings' ? <Badge n={counts?.low ?? 0} tone="warn dot" /> : null
   const sideIdx = NAV.findIndex((n) => n.match(path))
   const tabIdx = TABS.findIndex((n) => n.match(path))
 
@@ -77,6 +89,7 @@ function Shell() {
               <NavLink key={n.to} to={n.to} className={i === sideIdx ? 'active' : ''} aria-current={i === sideIdx ? 'page' : undefined}>
                 {n.icon}
                 {n.label}
+                {n.to !== '/settings' && badge(n.to)}
               </NavLink>
             ))}
           </div>
@@ -84,6 +97,7 @@ function Shell() {
           <SyncBadge />
         </nav>
         <main className="main">
+          {!path.startsWith('/plc') && !path.startsWith('/plan') && !path.startsWith('/board') && <PullRefresh />}
           <div className="mobile-sync"><SyncBadge compact /></div>
           <div key={path} className={'route route-' + dir}>
             <Guard resetKey={path}>
@@ -99,6 +113,7 @@ function Shell() {
               <Route path="/master" element={<Master />} />
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/plc" element={<Plc />} />
+              <Route path="/board" element={<Board />} />
               <Route path="/spares" element={<Spares />} />
               <Route path="/spares/new" element={<SpareForm />} />
               <Route path="/spares/:id" element={<SpareForm />} />
@@ -116,6 +131,7 @@ function Shell() {
           <NavLink key={t.to} to={t.to} className={(t.plus ? 'plus ' : '') + (i === tabIdx ? 'active' : '')} aria-current={i === tabIdx ? 'page' : undefined}>
             {t.icon}
             {t.label}
+            {badge(t.to)}
           </NavLink>
         ))}
       </nav>

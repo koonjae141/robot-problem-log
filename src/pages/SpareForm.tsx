@@ -4,8 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Combo } from '../components/Combo'
 import { Lightbox, PhotoTile } from '../components/Photos'
 import { StockSheet, type MoveType } from '../components/StockSheet'
-import { Field, PageHeader, Sheet, useToast } from '../components/ui'
-import { db, DEFAULT_SPARE_CATEGORIES, getSetting, removeSynced, setSetting, SPARE_UNITS, uid, type Photo, type Spare } from '../lib/db'
+import { Field, PageHeader, useToast } from '../components/ui'
+import { HoldButton, SaveButton } from '../components/Micro'
+import { db, DEFAULT_SPARE_CATEGORIES, getSetting, removeSynced, restoreSynced, setSetting, snapshot, SPARE_UNITS, uid, type Photo, type Spare } from '../lib/db'
 import { addAttachment } from '../lib/files'
 import { fmtDateTime } from '../lib/format'
 
@@ -25,7 +26,6 @@ export default function SpareForm() {
   const [err, setErr] = useState<Record<string, string>>({})
   const [sheet, setSheet] = useState<MoveType | null>(null)
   const [open, setOpen] = useState<Photo | null>(null)
-  const [del, setDel] = useState(false)
   const [pending, setPending] = useState<File[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -45,7 +45,7 @@ export default function SpareForm() {
     const e: Record<string, string> = {}
     if (!f.name.trim()) e.name = 'ใส่ชื่ออะไหล่'
     setErr(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length) return false
     const now = Date.now()
     if (f.category && !(cats ?? []).includes(f.category)) await setSetting('spareCategories', [...(cats ?? DEFAULT_SPARE_CATEGORIES), f.category.trim()])
     const sid = id ?? uid()
@@ -55,7 +55,7 @@ export default function SpareForm() {
       await db.spares.put({ ...f, name: f.name.trim(), partNo: f.partNo.trim(), moves: cur?.moves ?? moves, id: sid, createdAt: now, updatedAt: now })
       for (const file of pending) await addAttachment('spare', sid, file, '', 1600, 'other')
       toast('เพิ่มอะไหล่แล้ว')
-      nav(`/spares/${sid}`, { replace: true })
+      return () => nav(`/spares/${sid}`, { replace: true })
     } else {
       // stock count/moves are owned by the stock sheet; don't overwrite them from the form
       const { qty: _q, moves: _m, ...info } = f
@@ -72,9 +72,20 @@ export default function SpareForm() {
   }
 
   async function remove() {
-    for (const pid of await db.photos.where('[ownerType+ownerId]').equals(['spare', id!]).primaryKeys()) await removeSynced('photo', 'photos', pid)
+    const ids = (await db.photos.where('[ownerType+ownerId]').equals(['spare', id!]).primaryKeys()) as string[]
+    const keepPhotos = await snapshot('photos', ids)
+    const keep = await snapshot('spares', [id!])
+    for (const pid of ids) await removeSynced('photo', 'photos', pid)
     await removeSynced('spare', 'spares', id!)
-    toast('ลบแล้ว')
+    const back = id!
+    toast(`ลบ ${f.name} แล้ว`, {
+      label: 'เลิกทำ',
+      fn: async () => {
+        await restoreSynced('spare', 'spares', keep)
+        await restoreSynced('photo', 'photos', keepPhotos)
+        nav(`/spares/${back}`)
+      },
+    })
     nav('/spares', { replace: true })
   }
 
@@ -194,20 +205,13 @@ export default function SpareForm() {
       )}
 
       <div className="stickybar glass">
-        {!isNew && <button type="button" className="btn danger" onClick={() => setDel(true)}>ลบ</button>}
+        {!isNew && <HoldButton onConfirm={remove} hint="ค้างไว้">ลบ</HoldButton>}
         <button type="button" className="btn" onClick={() => nav(-1)}>ยกเลิก</button>
-        <button type="button" className="btn primary" style={{ flex: 1 }} onClick={save}>{isNew ? 'บันทึกอะไหล่' : 'บันทึกข้อมูล'}</button>
+        <SaveButton style={{ flex: 1 }} onClick={save}>{isNew ? 'บันทึกอะไหล่' : 'บันทึกข้อมูล'}</SaveButton>
       </div>
 
       {sheet && spare && <StockSheet spare={spare} initial={sheet} onClose={() => setSheet(null)} />}
       {open && <Lightbox blob={open.blob} caption={open.caption} onClose={() => setOpen(null)}><button type="button" className="btn small danger" onClick={async () => { await removeSynced('photo', 'photos', open.id); setOpen(null) }}>ลบรูป</button></Lightbox>}
-      {del && (
-        <Sheet onClose={() => setDel(false)} label="ยืนยันลบ">
-          <h2>ลบ {f.name}?</h2>
-          <div className="sub">ประวัติเบิก/รับของอะไหล่นี้จะหายไปด้วย</div>
-          <div className="row"><button type="button" className="btn danger" onClick={remove}>ลบ</button><button type="button" className="btn" onClick={() => setDel(false)}>ยกเลิก</button></div>
-        </Sheet>
-      )}
     </div>
   )
 }

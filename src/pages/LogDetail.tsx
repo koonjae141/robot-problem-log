@@ -3,9 +3,11 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Lightbox, PhotoTile } from '../components/Photos'
 import { addAttachment, openAttachment } from '../lib/files'
+import { changeStatus } from '../lib/logs'
 import { StatusSlider } from '../components/StatusSlider'
-import { PageHeader, Sheet, useToast } from '../components/ui'
-import { db, getSetting, REPORTER_DEFAULT, removeSynced, type Photo, type Status } from '../lib/db'
+import { PageHeader, useToast } from '../components/ui'
+import { HoldButton } from '../components/Micro'
+import { db, getSetting, REPORTER_DEFAULT, removeSynced, restoreSynced, snapshot, type Photo, type Status } from '../lib/db'
 import { fmtDate, fmtDateTime, statusClass } from '../lib/format'
 
 export default function LogDetail() {
@@ -16,7 +18,6 @@ export default function LogDetail() {
   const machine = useLiveQuery(async () => (log ? db.machines.get(log.machineId) : undefined), [log?.machineId])
   const photos = useLiveQuery(() => db.photos.where('[ownerType+ownerId]').equals(['log', id!]).sortBy('createdAt'), [id])
   const [open, setOpen] = useState<Photo | null>(null)
-  const [confirmDel, setConfirmDel] = useState(false)
   const [attaching, setAttaching] = useState('')
   const used = useLiveQuery(async () => {
     const out: { spareId: string; name: string; partNo: string; unit: string; type: string; qty: number; at: number }[] = []
@@ -56,29 +57,28 @@ export default function LogDetail() {
 
   async function quickStatus(s: Status) {
     if (!log) return
-    if (s === 'Closed' && (!log.rootCause.trim() || !log.correctiveAction.trim() || !log.evaluation)) {
+    const r = await changeStatus(log, s)
+    if (r === 'edit') {
       nav(`/logs/${log.id}/edit?status=Closed`)
       toast('ใส่ Root Cause, Corrective Action และผล OK/NG ก่อนปิดงาน')
-      return
-    }
-    const now = Date.now()
-    const by = String(await getSetting('userName', '')) || REPORTER_DEFAULT
-    const close = s === 'Closed'
-    await db.logs.update(log.id, {
-      status: s,
-      updatedAt: now,
-      closedAt: close ? log.closedAt ?? now : null,
-      completedDate: close && !log.completedDate ? new Date(now - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10) : log.completedDate,
-      history: [...log.history, { at: now, by, text: `สถานะ ${log.status} → ${s}` }],
-    })
-    toast(`เปลี่ยนสถานะเป็น ${s}`)
+    } else if (r === 'ok') toast(`เปลี่ยนสถานะเป็น ${s}`)
   }
 
   async function remove() {
-    const ids = await db.photos.where('[ownerType+ownerId]').equals(['log', log!.id]).primaryKeys()
+    const ids = (await db.photos.where('[ownerType+ownerId]').equals(['log', log!.id]).primaryKeys()) as string[]
+    const keepPhotos = await snapshot('photos', ids)
+    const keepLog = await snapshot('logs', [log!.id])
     for (const pid of ids) await removeSynced('photo', 'photos', pid)
     await removeSynced('log', 'logs', log!.id)
-    toast('ลบแล้ว')
+    const back = log!.id
+    toast(`ลบ ${log!.logNo} แล้ว`, {
+      label: 'เลิกทำ',
+      fn: async () => {
+        await restoreSynced('log', 'logs', keepLog)
+        await restoreSynced('photo', 'photos', keepPhotos)
+        nav(`/logs/${back}`)
+      },
+    })
     nav('/logs', { replace: true })
   }
 
@@ -182,20 +182,13 @@ export default function LogDetail() {
             </div>
           ))}
         </div>
-        <button type="button" className="btn danger small" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmDel(true)}>ลบบันทึกนี้</button>
+        <div className="row" style={{ alignItems: 'center' }}>
+          <HoldButton className="btn danger small" onConfirm={remove}>ลบบันทึกนี้</HoldButton>
+          <span className="sub">กดค้างไว้ เพื่อลบ · เลิกทำได้ 5 วินาที</span>
+        </div>
       </section>
 
-      {open && <Lightbox blob={open.blob} caption={open.caption} onClose={() => setOpen(null)} />}
-      {confirmDel && (
-        <Sheet onClose={() => setConfirmDel(false)} label="ยืนยันการลบ">
-          <h2>ลบ {log.logNo}?</h2>
-          <div className="muted">ข้อมูลและรูปของบันทึกนี้จะถูกลบจากเครื่องนี้ และกู้คืนไม่ได้ ยกเว้นมีไฟล์ backup</div>
-          <div className="row">
-            <button type="button" className="btn" style={{ flex: 1 }} onClick={() => setConfirmDel(false)}>ยกเลิก</button>
-            <button type="button" className="btn danger" style={{ flex: 1 }} onClick={remove}>ลบ</button>
-          </div>
-        </Sheet>
-      )}
+      {open && <Lightbox blob={open.blob} caption={open.caption} onClose={() => setOpen(null)} items={(photos ?? []).filter((p) => !p.mime || p.mime.startsWith('image/'))} startId={open.id} />}
     </div>
   )
 }

@@ -275,6 +275,31 @@ export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' |
   window.dispatchEvent(new Event('local-change'))
 }
 
+type SyncTable = 'machines' | 'parts' | 'programs' | 'logs' | 'photos' | 'plans' | 'spares'
+
+/** Copy rows before a delete so an Undo can put them back. */
+export async function snapshot(table: SyncTable, ids: string[]) {
+  return ((await db.table(table).bulkGet(ids)) as (Record<string, unknown> | undefined)[]).filter(Boolean) as Record<string, unknown>[]
+}
+
+/** Undo a delete: put the rows back as fresh local edits and drop their tombstones. */
+export async function restoreSynced(kind: SyncKind, table: SyncTable, rows: Record<string, unknown>[]) {
+  if (!rows.length) return
+  const now = Date.now()
+  await db.transaction('rw', db.table(table), db.tombstones, async () => {
+    for (const r of rows) {
+      const { _rs, _dirty, _up, ...rest } = r
+      void _rs
+      void _dirty
+      // photo files may already be gone from the server: upload again
+      const row = kind === 'photo' && !rest.blob ? { ...rest, _up } : rest
+      await db.table(table).put({ ...row, _u: now })
+      await db.tombstones.delete(`${kind}:${String(r.id)}`)
+    }
+  })
+  window.dispatchEvent(new Event('local-change'))
+}
+
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36))
 

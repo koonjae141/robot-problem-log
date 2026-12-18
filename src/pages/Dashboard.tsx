@@ -1,11 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { HBars, Heat, Leader, TrendLine } from '../components/Charts'
 import { Thumb } from '../components/Photos'
 import { PageHeader } from '../components/ui'
 import { CountUp } from '../components/CountUp'
+import { Skeleton } from '../components/Micro'
 import { useSyncStatus } from '../components/SyncBadge'
 import { useInstall } from '../lib/install'
-import { db } from '../lib/db'
+import { db, type ProblemLog } from '../lib/db'
 import { LogItem } from './LogList'
 
 const DAY = 864e5
@@ -21,8 +24,17 @@ export default function Dashboard() {
   }, [])
 
   const sync = useSyncStatus()
+  const nav = useNavigate()
+  const [range, setRange] = useState<30 | 90 | 365>(90)
   const inst = useInstall()
-  if (!logs || !machines) return null
+  if (!logs || !machines)
+    return (
+      <div className="page">
+        <PageHeader title="ภาพรวมปัญหาเครื่องจักร" />
+        <Skeleton rows={4} kind="kpi" />
+        <Skeleton rows={2} kind="card" />
+      </div>
+    )
   const now = new Date()
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime()
   const open = logs.filter((l) => l.status === 'Open')
@@ -37,11 +49,26 @@ export default function Dashboard() {
   const downtimeMonth = logs.filter((l) => new Date(l.foundAt).getTime() >= monthStart).reduce((s, l) => s + (l.downtimeMin ?? 0), 0)
   const lineStop = open.filter((l) => l.severity === 'Line Stop').length
 
-  const since = Date.now() - 30 * DAY
-  const cat = new Map<string, number>()
-  for (const l of logs) if (new Date(l.foundAt).getTime() >= since) cat.set(l.category, (cat.get(l.category) ?? 0) + 1)
-  const top = [...cat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-  const topMax = top[0]?.[1] ?? 1
+  const since = Date.now() - range * DAY
+  const inRange = logs.filter((l) => new Date(l.foundAt).getTime() >= since)
+  const tally = (key: (l: ProblemLog) => string) => {
+    const m = new Map<string, number>()
+    for (const l of inRange) { const k = key(l); if (k) m.set(k, (m.get(k) ?? 0) + 1) }
+    return [...m.entries()].sort((a, b) => b[1] - a[1])
+  }
+  const byCat = tally((l) => l.category).slice(0, 7).map(([label, value]) => ({ label, value }))
+  const mCodeOf = (id: string) => machines.find((m) => m.id === id)?.code ?? '-'
+  const repeat = tally((l) => `${mCodeOf(l.machineId)} · ${l.category}`).filter(([, v]) => v > 1).slice(0, 5)
+  const byModel = tally((l) => l.model).slice(0, 5)
+  const months = Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), now.getMonth() - 11 + i, 1))
+  const trend = months.map((m) => {
+    const key = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`
+    const ls = logs.filter((l) => l.foundAt.startsWith(key))
+    const dt = ls.reduce((a, l) => a + (l.downtimeMin ?? 0), 0)
+    return { label: m.toLocaleDateString('th-TH', { month: 'short' }), value: ls.length, extra: `Downtime ${dt} นาที · Line Stop ${ls.filter((l) => l.severity === 'Line Stop').length}` }
+  })
+  const perDay = new Map<string, number>()
+  for (const l of logs) { const k = l.foundAt.slice(0, 10); perDay.set(k, (perDay.get(k) ?? 0) + 1) }
 
   const recent = [...logs].sort((a, b) => b.foundAt.localeCompare(a.foundAt)).slice(0, 6)
   const openBy = new Map<string, number>()
@@ -111,19 +138,38 @@ export default function Dashboard() {
             ))}
           </div>
         </div>
-        <div className="card glass" style={{ flex: '1 1 280px' }}>
-          <h2>ปัญหาซ้ำ Top 5 (30 วัน)</h2>
-          {top.length === 0 && <div className="empty">ยังไม่มีข้อมูล</div>}
-          <div className="bars">
-            {top.map(([k, v]) => (
-              <div key={k}>
-                <div className="row between" style={{ fontSize: 14 }}>
-                  <span>{k}</span>
-                  <span className="muted">{v}</span>
-                </div>
-                <div className="bar"><i style={{ width: `${(v / topMax) * 100}%` }} /></div>
-              </div>
-            ))}
+      </section>
+
+      <section className="insights" aria-label="วิเคราะห์ปัญหา">
+        <div className="card-head ins-head">
+          <h2>วิเคราะห์ปัญหา</h2>
+          <div className="row" style={{ gap: 8 }}>
+            <div className="chips" role="group" aria-label="ช่วงเวลา">
+              {([30, 90, 365] as const).map((r) => <button key={r} type="button" className={'chip' + (range === r ? ' on' : '')} onClick={() => setRange(r)}>{r === 365 ? '1 ปี' : `${r} วัน`}</button>)}
+            </div>
+            <Link to="/board" className="btn small">บอร์ดสถานะ ›</Link>
+          </div>
+        </div>
+        <div className="ins-grid">
+          <div className="card glass ins-trend">
+            <h3>แนวโน้มปัญหา 12 เดือน</h3>
+            <TrendLine points={trend} />
+          </div>
+          <div className="card glass">
+            <h3>แยกตามหมวด <span className="sub">({inRange.length} ครั้ง)</span></h3>
+            <HBars rows={byCat} onPick={(c) => nav(`/logs?q=${encodeURIComponent(c)}`)} />
+          </div>
+          <div className="card glass">
+            <h3>ปัญหาซ้ำบ่อย (เครื่อง · หมวด)</h3>
+            <Leader rows={repeat.map(([label, value]) => ({ label, value, sub: 'เกิดซ้ำ' }))} />
+          </div>
+          <div className="card glass">
+            <h3>Model ที่มีปัญหามากสุด</h3>
+            <Leader rows={byModel.map(([label, value]) => ({ label, value }))} />
+          </div>
+          <div className="card glass ins-heat">
+            <h3>ปฏิทินปัญหา</h3>
+            <Heat days={perDay} />
           </div>
         </div>
       </section>

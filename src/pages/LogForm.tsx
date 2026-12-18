@@ -5,6 +5,7 @@ import { Combo } from '../components/Combo'
 import { LiquidSeg, StatusSlider } from '../components/StatusSlider'
 import { PhotoPicker, type DraftPhoto } from '../components/Photos'
 import { Chips, Field, Group, PageHeader, useToast } from '../components/ui'
+import { SaveButton } from '../components/Micro'
 import { db, DEFAULT_CATEGORIES, DEFAULT_MACHINE_TYPES, getSetting, isRobot, nextLogNo, REPORTER_DEFAULT, setSetting, SEVERITIES, SHIFTS, STATUSES, uid, type Evaluation, type ProblemLog, type Severity, type Status } from '../lib/db'
 import { guessShift, nowLocalInput } from '../lib/format'
 import { loadDraftPhotos, saveDraftPhotos } from '../lib/photos'
@@ -165,7 +166,7 @@ export default function LogForm() {
   async function save(asDraftOpen = false) {
     if (!asDraftOpen && !validate()) {
       toast('กรอกข้อมูลที่จำเป็นให้ครบก่อนบันทึก')
-      return
+      return false
     }
     setSaving(true)
     try {
@@ -194,9 +195,10 @@ export default function LogForm() {
       }
       await saveDraftPhotos('log', logId!, photos)
       toast('บันทึกแล้ว')
-      nav(`/logs/${logId}`, { replace: true })
+      return () => nav(`/logs/${logId}`, { replace: true })
     } catch (err) {
       toast('บันทึกไม่สำเร็จ: ' + (err as Error).message)
+      return false
     } finally {
       setSaving(false)
     }
@@ -367,7 +369,7 @@ export default function LogForm() {
 
       <div className="stickybar glass">
         <button type="button" className="btn" onClick={() => nav(-1)} disabled={saving}>ยกเลิก</button>
-        <button type="button" className="btn primary" onClick={() => save()} disabled={saving}>{saving ? 'กำลังบันทึก…' : 'บันทึก'}</button>
+        <SaveButton onClick={() => save()}>บันทึก</SaveButton>
       </div>
     </div>
   )

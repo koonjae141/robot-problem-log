@@ -5,6 +5,8 @@ import { IconSearch } from '../components/Icons'
 import { Thumb } from '../components/Photos'
 import { StockSheet, type MoveType } from '../components/StockSheet'
 import { PageHeader } from '../components/ui'
+import { Skeleton, SwipeRow } from '../components/Micro'
+import { CountUp } from '../components/CountUp'
 import { db, type Spare } from '../lib/db'
 
 export default function Spares() {
@@ -45,11 +47,11 @@ export default function Spares() {
         </div>
       )}
       <section className="kpis k3" aria-label="สรุปอะไหล่">
-        <div className="kpi glass"><div className="l">รายการทั้งหมด</div><div className="v">{spares?.length ?? 0}</div><div className="sub">ชิ้นรวม {(spares ?? []).reduce((a, s) => a + s.qty, 0)}</div></div>
+        <div className="kpi glass"><div className="l">รายการทั้งหมด</div><div className="v"><CountUp value={spares?.length ?? 0} /></div><div className="sub">ชิ้นรวม <CountUp value={(spares ?? []).reduce((a, s) => a + s.qty, 0)} /></div></div>
         <button type="button" className={'kpi glass' + (low ? ' on' : '')} onClick={() => setLow((v) => !v)} style={{ textAlign: 'left', color: 'inherit' }}>
-          <div className="l">ใกล้หมด / ต้องสั่ง</div><div className="v" style={{ color: lowN ? '#ff8a8a' : 'var(--mint)' }}>{lowN}</div><div className="sub">{low ? 'กำลังกรอง · แตะเพื่อดูทั้งหมด' : 'แตะเพื่อกรอง'}</div>
+          <div className="l">ใกล้หมด / ต้องสั่ง</div><div className="v" style={{ color: lowN ? '#ff8a8a' : 'var(--mint)' }}><CountUp value={lowN} /></div><div className="sub">{low ? 'กำลังกรอง · แตะเพื่อดูทั้งหมด' : 'แตะเพื่อกรอง'}</div>
         </button>
-        <div className="kpi glass"><div className="l">มูลค่าคงคลัง</div><div className="v" style={{ fontSize: 26 }}>{value ? value.toLocaleString('th-TH', { maximumFractionDigits: 0 }) : '-'}</div><div className="sub">บาท (เฉพาะที่ใส่ราคา)</div></div>
+        <div className="kpi glass"><div className="l">มูลค่าคงคลัง</div><div className="v" style={{ fontSize: 26 }}>{value ? <CountUp value={Math.round(value)} /> : '-'}</div><div className="sub">บาท (เฉพาะที่ใส่ราคา)</div></div>
       </section>
       <div className="card glass">
         <label className="searchbox">
@@ -67,7 +69,12 @@ export default function Spares() {
         {rows.map((s, i) => {
           const isLow = s.qty <= s.minQty
           return (
-            <div key={s.id} className={'item spare' + (isLow ? ' low' : '')} style={{ ['--d' as string]: `${Math.min(i, 12) * 30}ms` }}>
+            <SwipeRow key={s.id} actions={[
+              { label: 'เบิก', tint: '#ff9f6b', onClick: () => setSheet({ s, t: 'out' }) },
+              { label: 'รับ', tint: '#6fd3b8', onClick: () => setSheet({ s, t: 'in' }) },
+              { label: 'นับยอด', tint: '#7fb6e8', onClick: () => setSheet({ s, t: 'adjust' }) },
+            ]}>
+            <div className={'item spare' + (isLow ? ' low' : '')} style={{ ['--d' as string]: `${Math.min(i, 12) * 30}ms` }}>
               <Link to={`/spares/${s.id}`} className="spare-main">
                 {covers?.get(s.id) ? <Thumb blob={covers.get(s.id)} alt="" className="thumb" /> : <div className="thumb" aria-hidden="true">⚙</div>}
                 <div className="body">
@@ -89,8 +96,10 @@ export default function Spares() {
                 </div>
               </div>
             </div>
+            </SwipeRow>
           )
         })}
+        {!spares && <Skeleton rows={4} />}
         {spares && !rows.length && <div className="empty glass">{spares.length ? 'ไม่พบอะไหล่ที่ค้นหา' : 'ยังไม่มีอะไหล่ · กด “+ เพิ่มอะไหล่” เพื่อเริ่ม'}</div>}
       </div>
       {sheet && <StockSheet spare={sheet.s} initial={sheet.t} logId={logId} onClose={() => setSheet(null)} />}

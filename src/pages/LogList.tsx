@@ -1,10 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { IconSearch } from '../components/Icons'
 import { Thumb } from '../components/Photos'
-import { PageHeader } from '../components/ui'
-import { db, STATUSES, type ProblemLog } from '../lib/db'
+import { PageHeader, useToast } from '../components/ui'
+import { Skeleton, SwipeRow } from '../components/Micro'
+import { TINT } from '../components/StatusSlider'
+import { db, STATUSES, type ProblemLog, type Status } from '../lib/db'
+import { changeStatus } from '../lib/logs'
 import { fmtDateTime, statusClass } from '../lib/format'
 
 export function LogItem({ log, machineCode }: { log: ProblemLog; machineCode: string }) {
@@ -41,6 +44,24 @@ export default function LogList() {
   const logs = useLiveQuery(() => db.logs.orderBy('foundAt').reverse().toArray(), [])
   const machines = useLiveQuery(() => db.machines.orderBy('code').toArray(), [])
   const mCode = useMemo(() => new Map((machines ?? []).map((m) => [m.id, m.code])), [machines])
+  const toast = useToast()
+  const nav = useNavigate()
+
+  async function move(l: ProblemLog, s: Status) {
+    const r = await changeStatus(l, s)
+    if (r === 'edit') {
+      toast('ใส่ Root Cause, Corrective Action และผล OK/NG ก่อนปิดงาน')
+      nav(`/logs/${l.id}/edit?status=Closed`)
+    } else if (r === 'ok') toast(`${l.logNo} → ${s}`, { label: 'เลิกทำ', fn: () => void changeStatus({ ...l, status: s }, l.status) })
+  }
+  function actions(l: ProblemLog) {
+    const i = STATUSES.indexOf(l.status)
+    if (l.status === 'Closed') return [{ label: 'เปิดใหม่', tint: `rgb(${TINT.Open})`, onClick: () => move(l, 'Open') }]
+    const next = STATUSES[i + 1]
+    const a: { label: string; tint: string; onClick: () => void }[] = [{ label: next, tint: `rgb(${TINT[next]})`, onClick: () => move(l, next) }]
+    if (next !== 'Closed') a.push({ label: 'ปิดงาน', tint: `rgb(${TINT.Closed})`, onClick: () => move(l, 'Closed') })
+    return a
+  }
 
   const set = (k: string, v: string) => {
     const n = new URLSearchParams(sp)
@@ -59,7 +80,7 @@ export default function LogList() {
 
   return (
     <div className="page">
-      <PageHeader title="รายการปัญหา" sub={`${rows.length} รายการ`} actions={<Link className="btn primary" to="/logs/new">+ บันทึกปัญหา</Link>} />
+      <PageHeader title="รายการปัญหา" sub={<>{rows.length} รายการ · <span className="hint-swipe">ปัดซ้ายเพื่อเปลี่ยนสถานะ</span></>} actions={<div className="row" style={{ gap: 8 }}><Link className="btn" to="/board">บอร์ด</Link><Link className="btn primary" to="/logs/new">+ บันทึกปัญหา</Link></div>} />
       <div className="card glass">
         <label className="searchbox">
           <IconSearch />
@@ -80,8 +101,11 @@ export default function LogList() {
         </div>
       </div>
       <div className="list">
+        {!logs && <Skeleton rows={5} />}
         {rows.map((l) => (
-          <LogItem key={l.id} log={l} machineCode={mCode.get(l.machineId) ?? '-'} />
+          <SwipeRow key={l.id} actions={actions(l)}>
+            <LogItem log={l} machineCode={mCode.get(l.machineId) ?? '-'} />
+          </SwipeRow>
         ))}
         {logs && rows.length === 0 && <div className="empty glass">ไม่พบรายการ</div>}
       </div>

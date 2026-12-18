@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { STATUSES, type Status } from '../lib/db'
 
-const TINT: Record<Status, string> = {
+export const TINT: Record<Status, string> = {
   Open: '255,183,77',
   'In Progress': '96,165,250',
   'Waiting Verify': '178,140,255',
   Closed: '72,220,170',
 }
-const SUB: Record<Status, string> = {
+export const SUB: Record<Status, string> = {
   Open: 'เปิดอยู่',
   'In Progress': 'กำลังแก้',
   'Waiting Verify': 'รอตรวจผล',

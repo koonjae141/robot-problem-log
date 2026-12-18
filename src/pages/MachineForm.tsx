@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PhotoPicker, type DraftPhoto } from '../components/Photos'
 import { Combo } from '../components/Combo'
 import { Field, Group, PageHeader, useToast } from '../components/ui'
+import { SaveButton } from '../components/Micro'
 import { db, DEFAULT_MACHINE_TYPES, getSetting, setSetting, type Machine } from '../lib/db'
 import { loadDraftPhotos, saveDraftPhotos } from '../lib/photos'
 
@@ -56,7 +57,7 @@ export default function MachineForm() {
     }
     if (!f.name.trim()) e.name = 'ใส่ชื่อเครื่อง'
     setErrors(e)
-    if (Object.keys(e).length) return
+    if (Object.keys(e).length) return false
     const now = Date.now()
     let mid = id ?? `m-${code.replace(/\s+/g, '-')}`
     if (!id && (await db.machines.get(mid))) mid = `${mid}-${Date.now().toString(36)}`
@@ -68,7 +69,7 @@ export default function MachineForm() {
     if (row.line && lines && !lines.includes(row.line)) await setSetting('lines', [...lines, row.line])
     await saveDraftPhotos('machine', mid, photos.map((p) => ({ ...p, tag: 'machine' })))
     toast('บันทึกเครื่องจักรแล้ว')
-    nav('/machines', { replace: true })
+    return () => nav('/machines', { replace: true })
   }
 
   return (
@@ -129,7 +130,7 @@ export default function MachineForm() {
       </section>
       <div className="stickybar glass">
         <button type="button" className="btn" onClick={() => nav(-1)}>ยกเลิก</button>
-        <button type="button" className="btn primary" onClick={save}>บันทึกเครื่องจักร</button>
+        <SaveButton onClick={save}>บันทึกเครื่องจักร</SaveButton>
       </div>
     </div>
   )

@@ -1,22 +1,40 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { IconBack } from './Icons'
 
-const ToastCtx = createContext<(msg: string) => void>(() => {})
+type ToastAction = { label: string; fn: () => void }
+const ToastCtx = createContext<(msg: string, action?: ToastAction) => void>(() => {})
 export const useToast = () => useContext(ToastCtx)
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [msg, setMsg] = useState<string | null>(null)
-  const show = useCallback((m: string) => {
-    setMsg(m)
-    window.setTimeout(() => setMsg(null), 2400)
+  const [t, setT] = useState<{ msg: string; action?: ToastAction; k: number } | null>(null)
+  const timer = useRef(0)
+  const show = useCallback((msg: string, action?: ToastAction) => {
+    window.clearTimeout(timer.current)
+    const k = Date.now()
+    setT({ msg, action, k })
+    timer.current = window.setTimeout(() => setT(null), action ? 5000 : 2400)
   }, [])
   return (
     <ToastCtx.Provider value={show}>
       {children}
-      {msg && (
-        <div className="toast glass" role="status">
-          {msg}
+      {t && (
+        <div key={t.k} className={'toast glass' + (t.action ? ' has-act' : '')} role="status">
+          <span>{t.msg}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="toast-act"
+              onClick={() => {
+                window.clearTimeout(timer.current)
+                setT(null)
+                t.action!.fn()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+          {t.action && <i className="toast-timer" aria-hidden="true" />}
         </div>
       )}
     </ToastCtx.Provider>
@@ -25,8 +43,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function PageHeader({ title, sub, back, actions }: { title: string; sub?: ReactNode; back?: boolean; actions?: ReactNode }) {
   const nav = useNavigate()
+  const [small, setSmall] = useState(false)
+  useEffect(() => {
+    const on = () => setSmall(window.scrollY > 40)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
   return (
-    <header className="topbar">
+    <header className={'topbar' + (small ? ' small' : '')}>
       {back && (
         <button type="button" className="btn iconbtn glass" aria-label="กลับ" onClick={() => nav(-1)}>
           <IconBack />
