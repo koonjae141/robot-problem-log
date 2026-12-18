@@ -153,7 +153,7 @@ export default function App() {
       <ToastProvider>
         <div className={lite ? 'lite' : ''}>
           <div className="bg" aria-hidden="true"><i /><i /><i /></div>
-          <Shell />
+          <Guard resetKey="shell"><Shell /></Guard>
         </div>
       </ToastProvider>
     </HashRouter>

@@ -45,7 +45,8 @@ export function PageHeader({ title, sub, back, actions }: { title: string; sub?:
   const nav = useNavigate()
   const [small, setSmall] = useState(false)
   useEffect(() => {
-    const on = () => setSmall(window.scrollY > 40)
+    // two thresholds: the header's own height change can't flip it back and forth
+    const on = () => setSmall((was) => (was ? window.scrollY > 24 : window.scrollY > 88))
     on()
     window.addEventListener('scroll', on, { passive: true })
     return () => window.removeEventListener('scroll', on)

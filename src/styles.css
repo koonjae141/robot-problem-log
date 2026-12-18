@@ -687,7 +687,7 @@ html { overscroll-behavior-y: contain; }
 
 /* ================= scroll effects ================= */
 /* header shrinks into a glass bar once the page scrolls */
-.topbar { position: sticky; top: 8px; z-index: 30; border-radius: 20px; padding: 0; transition: padding 0.35s var(--ease), background 0.35s, box-shadow 0.35s, border-color 0.35s; border: 1px solid transparent; }
+.topbar { overflow-anchor: none; position: sticky; top: 8px; z-index: 30; border-radius: 20px; padding: 0; transition: padding 0.35s var(--ease), background 0.35s, box-shadow 0.35s, border-color 0.35s; border: 1px solid transparent; }
 .topbar h1 { transition: font-size 0.35s var(--ease); }
 .topbar .sub { transition: opacity 0.25s, max-height 0.35s var(--ease); max-height: 60px; overflow: hidden; }
 .topbar.small { padding: 8px 10px 8px 14px; background: rgba(16, 32, 48, 0.72); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-color: var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
