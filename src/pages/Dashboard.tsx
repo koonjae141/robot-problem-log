@@ -31,7 +31,7 @@ export default function Dashboard() {
     return (
       <div className="page">
         <PageHeader title="ภาพรวมปัญหาเครื่องจักร" />
-        <Skeleton rows={4} kind="kpi" />
+        <Skeleton rows={3} kind="kpi" />
         <Skeleton rows={2} kind="card" />
       </div>
     )
@@ -42,11 +42,6 @@ export default function Dashboard() {
   const verify = logs.filter((l) => l.status === 'Waiting Verify')
   const closedMonth = logs.filter((l) => l.status === 'Closed' && (l.closedAt ?? 0) >= monthStart)
   const ngMonth = closedMonth.filter((l) => l.evaluation === 'NG').length
-  const closedAll = logs.filter((l) => l.status === 'Closed' && l.closedAt)
-  const mttr = closedAll.length
-    ? closedAll.reduce((s, l) => s + ((l.closedAt ?? 0) - new Date(l.foundAt).getTime()), 0) / closedAll.length / 36e5
-    : null
-  const downtimeMonth = logs.filter((l) => new Date(l.foundAt).getTime() >= monthStart).reduce((s, l) => s + (l.downtimeMin ?? 0), 0)
   const lineStop = open.filter((l) => l.severity === 'Line Stop').length
 
   const since = Date.now() - range * DAY
@@ -94,7 +89,7 @@ export default function Dashboard() {
           <button type="button" className="btn small primary" onClick={() => inst.install()}>ติดตั้ง</button>
         </div>
       )}
-      <section className="kpis" aria-label="ตัวชี้วัด">
+      <section className="kpis dash3" aria-label="ตัวชี้วัด">
         <Link to="/logs?status=Open" className="kpi glass" style={{ color: 'inherit' }}>
           <div className="l">งานเปิดอยู่ (Open)</div>
           <div className="v" style={{ color: 'var(--amber)' }}><CountUp value={open.length} /></div>
@@ -109,11 +104,6 @@ export default function Dashboard() {
           <div className="l">ปิดงานเดือนนี้</div>
           <div className="v" style={{ color: 'var(--mint)' }}><CountUp value={closedMonth.length} /></div>
           <div className="sub">ผล NG {ngMonth} รายการ</div>
-        </div>
-        <div className="kpi glass">
-          <div className="l">เวลาแก้เฉลี่ย (MTTR)</div>
-          <div className="v">{mttr === null ? '-' : <CountUp value={mttr} decimals={1} />} <span className="sub" style={{ fontSize: 16 }}>ชม.</span></div>
-          <div className="sub">Downtime เดือนนี้ {downtimeMonth} นาที</div>
         </div>
       </section>
 
