@@ -25,6 +25,7 @@ import Settings from './pages/Settings'
 import Setup from './pages/Setup'
 import Spares from './pages/Spares'
 import Board from './pages/Board'
+import Report from './pages/Report'
 import SpareForm from './pages/SpareForm'
 
 const NAV = [
@@ -108,6 +109,7 @@ function Shell() {
               <Route path="/logs/new" element={<LogForm />} />
               <Route path="/logs/:id" element={<LogDetail />} />
               <Route path="/logs/:id/edit" element={<LogForm />} />
+              <Route path="/logs/:id/report" element={<Report />} />
               <Route path="/machines" element={<Machines />} />
               <Route path="/machines/new" element={<MachineForm />} />
               <Route path="/machines/:id" element={<MachineForm />} />

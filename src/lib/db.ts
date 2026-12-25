@@ -77,6 +77,19 @@ export interface ProblemLog {
   updatedAt: number
   closedAt: number | null
   history: HistoryEntry[]
+  /** Last test request / handover sent as PDF, so a colleague can pick up the work. */
+  handover?: Handover
+}
+
+export interface Handover {
+  items: string // one test item per line
+  method: string
+  criteria: string
+  to: string
+  due: string
+  note: string
+  at: number
+  by: string
 }
 
 export type PhotoTag = 'before' | 'after' | 'machine' | 'other' | 'file'

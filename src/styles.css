@@ -729,3 +729,50 @@ html { overscroll-behavior-y: contain; }
 .db-stuck { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(6, 12, 20, 0.72); }
 .db-stuck .card { max-width: 480px; }
 .db-other { position: fixed; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 90; width: min(560px, calc(100vw - 24px)); }
+
+/* ================= PDF report ================= */
+.rp-form { display: flex; flex-direction: column; gap: 10px; }
+.rp-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.rp-check input { width: 18px; height: 18px; accent-color: var(--blue); }
+.handover-items { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.rp-measure { position: absolute; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+.rp-preview { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 100%; }
+.rp-slot { position: relative; flex: none; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45); border-radius: 4px; overflow: hidden; }
+.rp-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: column; }
+.rp-page, .rp-measure .rp-body { background: #fff; color: #1b2733; font-family: 'IBM Plex Sans Thai', 'Noto Sans Thai', sans-serif; font-size: 13px; line-height: 1.55; }
+.rp-page .rp-body { flex: 1; overflow: hidden; }
+.rp-block { padding-bottom: 12px; }
+.rp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 12px; border-bottom: 3px solid #2f6fa3; }
+.rp-brand { display: flex; gap: 12px; align-items: center; }
+.rp-brand img { width: 46px; height: 46px; border-radius: 10px; }
+.rp-title { font-size: 21px; font-weight: 700; color: #16324d; }
+.rp-small { font-size: 11px; color: #5f7183; }
+.rp-no { text-align: right; }
+.rp-logno { font-size: 20px; font-weight: 700; color: #2f6fa3; letter-spacing: 0.3px; }
+.rp-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.rp-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid #c9d6e2; background: #f2f6fa; font-size: 12px; font-weight: 600; color: #34495e; }
+.rp-pill.red, .rp-pill.st-Open { background: #fff1ec; border-color: #f3b9a6; color: #b4441e; }
+.rp-pill.green, .rp-pill.st-Closed { background: #e9f8f2; border-color: #9fdcc4; color: #1d7a58; }
+.rp-pill.st-InProgress { background: #ebf3fc; border-color: #a9cbee; color: #2a5f94; }
+.rp-pill.st-WaitingVerify { background: #f3eefc; border-color: #cbb7ef; color: #5d3d9e; }
+.rp-info { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rp-info th, .rp-info td { border: 1px solid #d5dee7; padding: 5px 8px; text-align: left; vertical-align: top; }
+.rp-info th { width: 19%; background: #f2f6fa; color: #4a5d70; font-weight: 600; font-size: 12px; }
+.rp-pre { white-space: pre-wrap; }
+.rp-sec { border-left: 4px solid #9fb3c6; padding-left: 12px; }
+.rp-sec.amber { border-color: #e9a55c; } .rp-sec.green { border-color: #47b48e; } .rp-sec.blue { border-color: #2f6fa3; }
+.rp-h { font-weight: 700; font-size: 14px; color: #16324d; margin-bottom: 4px; }
+.rp-text { white-space: pre-wrap; word-break: break-word; }
+.rp-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rp-grid th, .rp-grid td { border: 1px solid #d5dee7; padding: 6px 8px; text-align: left; vertical-align: top; }
+.rp-grid th { background: #f2f6fa; color: #4a5d70; }
+.rp-grid td.c, .rp-grid th.c { text-align: center; }
+.rp-grid tbody tr td { height: 30px; }
+.rp-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; text-align: center; padding-top: 30px; }
+.rp-line { border-bottom: 1px solid #7d8c9a; height: 40px; margin-bottom: 6px; }
+.rp-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-photos figure { margin: 0; border: 1px solid #d5dee7; border-radius: 6px; overflow: hidden; background: #f7f9fb; }
+.rp-photos img { display: block; width: 100%; height: 250px; object-fit: contain; background: #eef2f6; }
+.rp-photos figcaption { padding: 4px 8px; font-size: 11px; color: #4a5d70; }
+.rp-img-wait { display: block; height: 250px; background: #eef2f6; }
+.rp-foot { height: 34px; display: flex; align-items: flex-end; justify-content: space-between; font-size: 10px; color: #7d8c9a; border-top: 1px solid #e1e8ef; padding-top: 6px; }

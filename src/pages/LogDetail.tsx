@@ -88,7 +88,7 @@ export default function LogDetail() {
         back
         title={log.logNo}
         sub={<span className="row" style={{ gap: 8 }}><span className={'pill ' + statusClass(log.status)}>{log.status}</span>{log.evaluation && <span className={'pill ' + (log.evaluation === 'OK' ? 'st-closed' : 'sev-line')}>{log.evaluation}</span>}{log.severity === 'Line Stop' && <span className="pill sev-line">Line Stop</span>}</span>}
-        actions={<Link className="btn primary" to={`/logs/${log.id}/edit`}>แก้ไข</Link>}
+        actions={<div className="row" style={{ gap: 8 }}><Link className="btn" to={`/logs/${log.id}/report`}>ส่งรีพอร์ต PDF</Link><Link className="btn primary" to={`/logs/${log.id}/edit`}>แก้ไข</Link></div>}
       />
 
       <section className="card glass">
@@ -104,6 +104,21 @@ export default function LogDetail() {
           <dt>Alarm</dt><dd>{log.alarmCode || '-'}</dd>
           <dt>ผู้บันทึก</dt><dd>{log.reporter || '-'}</dd>
         </dl>
+      </section>
+
+      <section className="card glass handover">
+        <div className="card-head">
+          <h2>ส่งต่องาน / ทดสอบ</h2>
+          <Link className="btn small primary" to={`/logs/${log.id}/report?kind=test`}>{log.handover ? 'แก้ใบขอทดสอบ' : '+ ใบขอทดสอบ'}</Link>
+        </div>
+        {log.handover ? (
+          <>
+            <div className="sub">ส่งให้ <b>{log.handover.to || '-'}</b>{log.handover.due ? ` · ต้องการภายใน ${fmtDate(log.handover.due)}` : ''} · {fmtDateTime(new Date(log.handover.at).toISOString())} โดย {log.handover.by}</div>
+            <ol className="handover-items">{log.handover.items.split('\n').map((x) => x.trim()).filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol>
+          </>
+        ) : (
+          <div className="sub">เขียนสิ่งที่ต้องเทสต่อ แล้วส่งเป็น PDF ให้เพื่อนร่วมงาน (LINE / อีเมล) มีช่อง OK/NG และช่องเซ็นให้กรอกต่อ</div>
+        )}
       </section>
 
       <section className="card glass">
