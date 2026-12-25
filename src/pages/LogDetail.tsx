@@ -7,6 +7,7 @@ import { changeStatus } from '../lib/logs'
 import { StatusSlider } from '../components/StatusSlider'
 import { PageHeader, useToast } from '../components/ui'
 import { HoldButton } from '../components/Micro'
+import { TRIAL_LABEL } from './TrialForm'
 import { db, getSetting, REPORTER_DEFAULT, removeSynced, restoreSynced, snapshot, type Photo, type Status } from '../lib/db'
 import { fmtDate, fmtDateTime, statusClass } from '../lib/format'
 
@@ -25,6 +26,7 @@ export default function LogDetail() {
     return out.sort((a, b) => a.at - b.at)
   }, [id])
   const reportRef = useRef<HTMLInputElement>(null)
+  const trials = useLiveQuery(() => db.trials.where('logId').equals(id!).toArray(), [id])
 
   if (log === undefined) return null
   if (log === null || !log) return <div className="empty glass">ไม่พบบันทึกนี้ <Link to="/logs">กลับไปรายการ</Link></div>
@@ -109,7 +111,10 @@ export default function LogDetail() {
       <section className="card glass handover">
         <div className="card-head">
           <h2>ส่งต่องาน / ทดสอบ</h2>
-          <Link className="btn small primary" to={`/logs/${log.id}/report?kind=test`}>{log.handover ? 'แก้ใบขอทดสอบ' : '+ ใบขอทดสอบ'}</Link>
+          <div className="row" style={{ gap: 8 }}>
+            <Link className="btn small" to={`/trials/new?log=${log.id}`}>+ เปิดการทดลอง</Link>
+            <Link className="btn small primary" to={`/logs/${log.id}/report?kind=test`}>{log.handover ? 'แก้ใบขอทดสอบ' : '+ ใบขอทดสอบ'}</Link>
+          </div>
         </div>
         {log.handover ? (
           <>
@@ -117,7 +122,14 @@ export default function LogDetail() {
             <ol className="handover-items">{log.handover.items.split('\n').map((x) => x.trim()).filter(Boolean).map((x, i) => <li key={i}>{x}</li>)}</ol>
           </>
         ) : (
-          <div className="sub">เขียนสิ่งที่ต้องเทสต่อ แล้วส่งเป็น PDF ให้เพื่อนร่วมงาน (LINE / อีเมล) มีช่อง OK/NG และช่องเซ็นให้กรอกต่อ</div>
+          !trials?.length && <div className="sub">เขียนสิ่งที่ต้องเทสต่อ แล้วส่งเป็น PDF ให้เพื่อนร่วมงาน (LINE / อีเมล) มีช่อง OK/NG และช่องเซ็นให้กรอกต่อ</div>
+        )}
+        {!!trials?.length && (
+          <div className="list">
+            {trials.map((t) => (
+              <Link key={t.id} to={`/trials/${t.id}`} className="item"><div className="body"><span className="t">{t.trialNo} · {t.title}</span><span className="sub">{TRIAL_LABEL[t.status]}{t.result ? ` · ${t.result}` : ''} · {t.items.filter((i) => i.result).length}/{t.items.length} ข้อ</span></div></Link>
+            ))}
+          </div>
         )}
       </section>
 

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { IconBox, IconDb, IconLadder, IconRobot } from '../components/Icons'
+import { IconBox, IconFlask, IconDb, IconLadder, IconRobot } from '../components/Icons'
 import { Field, PageHeader, Sheet, useToast } from '../components/ui'
 import { exportBackup, exportExcel, importBackup } from '../lib/backup'
 import { db, getSetting, setSetting } from '../lib/db'
@@ -126,6 +126,7 @@ export default function Settings() {
 
       <nav className="quick" aria-label="เมนูอื่นๆ">
         <Link className="quick-item glass" to="/machines"><IconRobot /><span>เครื่องจักร</span></Link>
+        <Link className="quick-item glass" to="/trials"><IconFlask /><span>การทดลอง</span></Link>
         <Link className="quick-item glass" to="/spares"><IconBox /><span>อะไหล่ Robot</span></Link>
         <Link className="quick-item glass" to="/plc"><IconLadder /><span>PLC Ladder</span></Link>
         <Link className="quick-item glass" to="/master"><IconDb /><span>Master Data</span></Link>

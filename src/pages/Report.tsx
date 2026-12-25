@@ -1,37 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { LiquidSeg } from '../components/StatusSlider'
-import { Field, PageHeader, useToast } from '../components/ui'
-import { SaveButton } from '../components/Micro'
+import { Field, PageHeader } from '../components/ui'
+import { A4Doc, PdfImg } from '../components/A4Doc'
 import { TAG_LABEL } from '../components/Photos'
 import { db, getSetting, REPORTER_DEFAULT, type Handover, type Photo } from '../lib/db'
 import { fmtDate, fmtDateTime } from '../lib/format'
 
 type Kind = 'report' | 'test'
-const PAGE_W = 794 // A4 at 96 dpi
-const PAGE_H = 1123
-const PAD = 44
-const FOOT = 34
-const BODY_H = PAGE_H - PAD * 2 - FOOT
 
 const emptyHandover = (): Handover => ({ items: '', method: '', criteria: '', to: '', due: '', note: '', at: 0, by: '' })
-
-function Img({ blob }: { blob: Blob }) {
-  const [url, setUrl] = useState<string>()
-  useEffect(() => {
-    // data URL instead of blob URL so the PDF capture can always read it
-    const r = new FileReader()
-    r.onload = () => setUrl(String(r.result))
-    r.readAsDataURL(blob)
-  }, [blob])
-  return url ? <img src={url} alt="" /> : <span className="rp-img-wait" />
-}
 
 export default function Report() {
   const { id } = useParams()
   const [sp] = useSearchParams()
-  const toast = useToast()
   const log = useLiveQuery(() => db.logs.get(id!), [id])
   const machine = useLiveQuery(async () => (log ? db.machines.get(log.machineId) : undefined), [log?.machineId])
   const photos = useLiveQuery(() => db.photos.where('[ownerType+ownerId]').equals(['log', id!]).sortBy('createdAt'), [id])
@@ -45,7 +28,6 @@ export default function Report() {
   const [h, setH] = useState<Handover>(emptyHandover)
   const [withPhotos, setWithPhotos] = useState(true)
   const [withHistory, setWithHistory] = useState(true)
-  const [busy, setBusy] = useState('')
   const loaded = useRef(false)
   useEffect(() => {
     if (!log || loaded.current) return
@@ -229,7 +211,7 @@ export default function Report() {
               <div className="rp-photos">
                 {images.slice(i, i + 2).map((p: Photo) => (
                   <figure key={p.id}>
-                    <Img blob={p.blob} />
+                    <PdfImg blob={p.blob} />
                     <figcaption>{TAG_LABEL[p.tag]}{p.caption ? ` · ${p.caption}` : ''}</figcaption>
                   </figure>
                 ))}
@@ -241,67 +223,6 @@ export default function Report() {
     return b
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [log, machine, kind, h, withPhotos, withHistory, spares, photos])
-
-  // ---------- pagination: measure each block, then pack them into A4 pages ----------
-  const measure = useRef<HTMLDivElement>(null)
-  const [pages, setPages] = useState<string[][]>([])
-  useLayoutEffect(() => {
-    const el = measure.current
-    if (!el) return
-    const run = () => {
-      const out: string[][] = [[]]
-      let used = 0
-      for (const child of Array.from(el.children) as HTMLElement[]) {
-        const style = getComputedStyle(child)
-        const hgt = child.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
-        if (used + hgt > BODY_H && out[out.length - 1].length) {
-          out.push([])
-          used = 0
-        }
-        out[out.length - 1].push(child.dataset.k!)
-        used += hgt
-      }
-      setPages((old) => (JSON.stringify(old) === JSON.stringify(out) ? old : out))
-    }
-    run()
-    // photos load later and change heights
-    const ro = new ResizeObserver(run)
-    for (const c of Array.from(el.children)) ro.observe(c)
-    return () => ro.disconnect()
-  }, [blocks])
-
-  // ---------- fit the A4 preview to the screen ----------
-  const wrap = useRef<HTMLDivElement>(null)
-  const [k, setK] = useState(1)
-  useLayoutEffect(() => {
-    const el = wrap.current
-    if (!el) return
-    const fit = () => setK(Math.min(1, el.clientWidth / PAGE_W))
-    fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [!!log])
-
-  const pageRefs = useRef<(HTMLDivElement | null)[]>([])
-  const byKey = new Map(blocks.map((b) => [b.key, b.node]))
-  const fileName = log ? `${log.logNo}_${kind === 'test' ? 'TestRequest' : 'Report'}.pdf` : 'report.pdf'
-
-  async function makePdf(): Promise<File> {
-    const [{ toJpeg }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')])
-    await document.fonts.ready
-    const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true })
-    const nodes = pageRefs.current.slice(0, pages.length)
-    for (let i = 0; i < nodes.length; i++) {
-      setBusy(`กำลังสร้าง PDF หน้า ${i + 1}/${nodes.length}`)
-      const n = nodes[i]!
-      const img = await toJpeg(n, { quality: 0.9, pixelRatio: 2, backgroundColor: '#ffffff', width: PAGE_W, height: PAGE_H, style: { transform: 'none', margin: '0' } })
-      if (i) pdf.addPage()
-      pdf.addImage(img, 'JPEG', 0, 0, 210, 297)
-    }
-    pdf.setProperties({ title: fileName.replace('.pdf', ''), creator: 'Robot Problem Log' })
-    return new File([pdf.output('blob')], fileName, { type: 'application/pdf' })
-  }
 
   async function remember(how: string) {
     if (!log) return
@@ -315,55 +236,6 @@ export default function Report() {
     })
   }
 
-  async function share() {
-    try {
-      const f = await makePdf()
-      setBusy('')
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
-      if (nav.canShare?.({ files: [f] })) {
-        try {
-          await navigator.share({ files: [f], title: f.name, text: `${log!.logNo} ${kind === 'test' ? 'ใบขอทดสอบ' : 'รายงานปัญหา'}` })
-        } catch (e) {
-          if ((e as Error).name === 'AbortError') return false
-          throw e
-        }
-        await remember('ส่ง')
-        return
-      }
-      download(f)
-      await remember('ส่งออก')
-      toast('เครื่องนี้ส่งไฟล์ตรงไม่ได้ เลยดาวน์โหลดไว้ให้แทน')
-    } catch (e) {
-      setBusy('')
-      toast('สร้าง PDF ไม่สำเร็จ: ' + (e as Error).message)
-      return false
-    }
-  }
-
-  async function save() {
-    try {
-      const f = await makePdf()
-      setBusy('')
-      download(f)
-      await remember('ส่งออก')
-    } catch (e) {
-      setBusy('')
-      toast('สร้าง PDF ไม่สำเร็จ: ' + (e as Error).message)
-      return false
-    }
-  }
-
-  function download(f: File) {
-    const u = URL.createObjectURL(f)
-    const a = document.createElement('a')
-    a.href = u
-    a.download = f.name
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(u), 4000)
-  }
-
   if (log === undefined) return null
   if (!log) return <div className="empty glass">ไม่พบบันทึกนี้</div>
 
@@ -371,7 +243,13 @@ export default function Report() {
     <div className="page">
       <PageHeader back title="ส่งรีพอร์ต PDF" sub={`${log.logNo} · ส่งต่อให้เพื่อนร่วมงานทำงานต่อ`} />
 
-      <section className="card glass">
+      <A4Doc
+        blocks={blocks}
+        foot={`${log.logNo} · ${kind === 'test' ? 'ใบขอทดสอบ / ส่งต่องาน' : 'รายงานปัญหา'}`}
+        fileName={`${log.logNo}_${kind === 'test' ? 'TestRequest' : 'Report'}.pdf`}
+        shareText={`${log.logNo} ${kind === 'test' ? 'ใบขอทดสอบ' : 'รายงานปัญหา'}`}
+        onExported={remember}
+      >
         <LiquidSeg<Kind>
           value={kind}
           onChange={setKind}
@@ -408,37 +286,8 @@ export default function Report() {
         <div className="row">
           <label className="rp-check"><input type="checkbox" checked={withPhotos} onChange={(e) => setWithPhotos(e.target.checked)} /> แนบรูป ({images.length})</label>
           <label className="rp-check"><input type="checkbox" checked={withHistory} onChange={(e) => setWithHistory(e.target.checked)} /> แนบประวัติ</label>
-          <span className="sub" style={{ marginLeft: 'auto' }}>{pages.length} หน้า A4</span>
         </div>
-        <div className="row">
-          <SaveButton style={{ flex: 1 }} onClick={share} disabled={!!busy}>ส่ง PDF (LINE / อีเมล)</SaveButton>
-          <SaveButton className="btn" onClick={save} disabled={!!busy}>ดาวน์โหลด</SaveButton>
-        </div>
-        {busy && <div className="sub" role="status">{busy}</div>}
-      </section>
-
-      {/* hidden column used only to measure block heights */}
-      <div className="rp-measure" aria-hidden="true">
-        <div className="rp-body" ref={measure} style={{ width: PAGE_W - PAD * 2 }}>
-          {blocks.map((b) => <div key={b.key} data-k={b.key} className="rp-block">{b.node}</div>)}
-        </div>
-      </div>
-
-      <div className="rp-preview" ref={wrap} aria-label="ตัวอย่างเอกสาร">
-        {pages.map((keys, i) => (
-          <div key={i} className="rp-slot" style={{ height: PAGE_H * k, width: PAGE_W * k }}>
-            <div className="rp-page" ref={(n) => void (pageRefs.current[i] = n)} style={{ width: PAGE_W, height: PAGE_H, padding: PAD, transform: `scale(${k})` }}>
-              <div className="rp-body">
-                {keys.map((key) => <div key={key} className="rp-block">{byKey.get(key)}</div>)}
-              </div>
-              <div className="rp-foot">
-                <span>{log.logNo} · {kind === 'test' ? 'ใบขอทดสอบ / ส่งต่องาน' : 'รายงานปัญหา'}</span>
-                <span>หน้า {i + 1}/{pages.length}</span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      </A4Doc>
     </div>
   )
 }

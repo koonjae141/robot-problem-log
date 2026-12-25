@@ -81,6 +81,39 @@ export interface ProblemLog {
   handover?: Handover
 }
 
+export type TrialStatus = 'Plan' | 'Testing' | 'Done' | 'Cancelled'
+export const TRIAL_STATUSES: TrialStatus[] = ['Plan', 'Testing', 'Done', 'Cancelled']
+export interface TrialItem {
+  text: string
+  result: Evaluation // '' | OK | NG
+  note: string
+}
+/** A trial / test that stands on its own (may optionally point at a problem log). */
+export interface Trial {
+  id: string
+  trialNo: string // TR-YYMM-####
+  title: string
+  machineId: string
+  model: string
+  program: string
+  purpose: string
+  items: TrialItem[]
+  method: string
+  criteria: string
+  owner: string // who runs the test
+  requestedBy: string
+  planDate: string // yyyy-mm-dd
+  due: string
+  status: TrialStatus
+  result: Evaluation
+  summary: string
+  logId: string // optional link to a problem log
+  note: string
+  createdAt: number
+  updatedAt: number
+  history: HistoryEntry[]
+}
+
 export interface Handover {
   items: string // one test item per line
   method: string
@@ -143,7 +176,7 @@ export const SPARE_UNITS = ['ชิ้น', 'ชุด', 'ตัว', 'เส้
 
 export interface Photo {
   id: string
-  ownerType: 'log' | 'machine' | 'plan' | 'plc' | 'spare'
+  ownerType: 'log' | 'machine' | 'plan' | 'plc' | 'spare' | 'trial'
   ownerId: string
   /** attachments that are not photos (PDF, Excel, PLC project) keep their own type and name */
   mime?: string
@@ -174,7 +207,7 @@ export interface Tombstone {
   at: number
 }
 
-export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting' | 'plan' | 'spare'
+export type SyncKind = 'machine' | 'part' | 'program' | 'log' | 'photo' | 'setting' | 'plan' | 'spare' | 'trial'
 export const SHARED_SETTINGS = ['categories', 'lines', 'machineTypes', 'spareCategories']
 
 export const db = new Dexie('robot-problem-log') as Dexie & {
@@ -187,6 +220,7 @@ export const db = new Dexie('robot-problem-log') as Dexie & {
   tombstones: EntityTable<Tombstone, 'key'>
   plans: EntityTable<Plan, 'id'>
   spares: EntityTable<Spare, 'id'>
+  trials: EntityTable<Trial, 'id'>
 }
 
 db.version(1).stores({
@@ -244,6 +278,13 @@ db.version(5)
     await tx.table('settings').put({ key: 'syncSeq', value: 0 })
   })
 
+db.version(6)
+  .stores({ trials: 'id, trialNo, machineId, status, createdAt, logId, _dirty' })
+  .upgrade(async (tx) => {
+    // older app versions skipped the new 'trial' kind; pull everything once
+    await tx.table('settings').put({ key: 'syncSeq', value: 0 })
+  })
+
 export const SYNC_TABLES: [SyncKind, string][] = [
   ['machine', 'machines'],
   ['part', 'parts'],
@@ -253,6 +294,7 @@ export const SYNC_TABLES: [SyncKind, string][] = [
   ['setting', 'settings'],
   ['plan', 'plans'],
   ['spare', 'spares'],
+  ['trial', 'trials'],
 ]
 
 function notifyLocalChange() {
@@ -280,7 +322,9 @@ for (const [kind, name] of SYNC_TABLES) {
 }
 
 /** Delete a synced row and leave a tombstone so the delete reaches other devices. */
-export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' | 'programs' | 'logs' | 'photos' | 'plans' | 'spares', id: string) {
+type SyncTable = 'machines' | 'parts' | 'programs' | 'logs' | 'photos' | 'plans' | 'spares' | 'trials'
+
+export async function removeSynced(kind: SyncKind, table: SyncTable, id: string) {
   await db.transaction('rw', db.table(table), db.tombstones, async () => {
     await db.table(table).delete(id)
     await db.tombstones.put({ key: `${kind}:${id}`, kind, id, at: Date.now() })
@@ -288,7 +332,6 @@ export async function removeSynced(kind: SyncKind, table: 'machines' | 'parts' |
   window.dispatchEvent(new Event('local-change'))
 }
 
-type SyncTable = 'machines' | 'parts' | 'programs' | 'logs' | 'photos' | 'plans' | 'spares'
 
 /** Copy rows before a delete so an Undo can put them back. */
 export async function snapshot(table: SyncTable, ids: string[]) {
@@ -372,4 +415,18 @@ export async function requestPersistence() {
     }
   }
   return false
+}
+
+export async function nextTrialNo(date = new Date()): Promise<string> {
+  const yy = String(date.getFullYear()).slice(2)
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const tag = String(await getSetting('deviceTag', '')).trim().toUpperCase()
+  const prefix = tag ? `TR-${tag}-${yy}${mm}-` : `TR-${yy}${mm}-`
+  const nos = await db.trials.where('trialNo').startsWith(prefix).keys()
+  let max = 0
+  for (const k of nos) {
+    const n = parseInt(String(k).slice(prefix.length), 10)
+    if (n > max) max = n
+  }
+  return prefix + String(max + 1).padStart(4, '0')
 }

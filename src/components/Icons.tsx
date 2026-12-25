@@ -12,3 +12,4 @@ export const IconSearch = () => (<svg viewBox="0 0 24 24" aria-hidden="true" wid
 export const IconCalendar = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4M7 14h4M7 17h7" /></svg>)
 export const IconLadder = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><path d="M3 4v16M21 4v16M3 8h4M9 6v4M12 6v4M15 8h3M18 8a1.5 1.5 0 1 0 0 .01M3 16h6M11 14v4M13 16h5" /></svg>)
 export const IconBox = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /><path d="M8 5.3l8 4.5" /></svg>)
+export const IconFlask = () => (<svg viewBox="0 0 24 24" aria-hidden="true" {...P}><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" /><path d="M7.5 15h9" /></svg>)

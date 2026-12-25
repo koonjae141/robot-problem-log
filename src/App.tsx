@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { IconCalendar, IconDb, IconGear, IconHome, IconLadder, IconList, IconPlus, IconRobot, IconBox } from './components/Icons'
+import { IconCalendar, IconDb, IconGear, IconHome, IconLadder, IconList, IconPlus, IconRobot, IconBox, IconFlask } from './components/Icons'
 import { SyncBadge } from './components/SyncBadge'
 import { ToastProvider } from './components/ui'
 import { getSetting } from './lib/db'
@@ -26,6 +26,9 @@ import Setup from './pages/Setup'
 import Spares from './pages/Spares'
 import Board from './pages/Board'
 import Report from './pages/Report'
+import Trials from './pages/Trials'
+import TrialForm from './pages/TrialForm'
+import TrialReport from './pages/TrialReport'
 import SpareForm from './pages/SpareForm'
 
 const NAV = [
@@ -34,6 +37,7 @@ const NAV = [
   { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
   { to: '/plan', label: 'แผนผลิต / Gantt', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
+  { to: '/trials', label: 'การทดลอง / Trial', icon: <IconFlask />, match: (p: string) => p.startsWith('/trials') },
   { to: '/spares', label: 'อะไหล่ Robot', icon: <IconBox />, match: (p: string) => p.startsWith('/spares') },
   { to: '/plc', label: 'PLC Ladder', icon: <IconLadder />, match: (p: string) => p.startsWith('/plc') },
   { to: '/master', label: 'Master Data', icon: <IconDb />, match: (p: string) => p.startsWith('/master') },
@@ -45,7 +49,7 @@ const TABS = [
   { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
   { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new', plus: true },
   { to: '/plan', label: 'แผนผลิต', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
-  { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') || p.startsWith('/spares') },
+  { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') || p.startsWith('/spares') || p.startsWith('/trials') },
 ]
 
 // Rough order of screens, so a page slides in from the side it "comes from".
@@ -67,10 +71,11 @@ function Shell() {
   const counts = useLiveQuery(async () => {
     const open = await db.logs.where('status').notEqual('Closed').count()
     const low = (await db.spares.toArray()).filter((s) => s.qty <= s.minQty).length
-    return { open, low }
+    const trials = await db.trials.where('status').anyOf('Plan', 'Testing').count()
+    return { open, low, trials }
   }, [])
   const badge = (to: string) =>
-    to === '/logs' ? <Badge n={counts?.open ?? 0} /> : to === '/spares' ? <Badge n={counts?.low ?? 0} tone="warn" /> : to === '/settings' ? <Badge n={counts?.low ?? 0} tone="warn dot" /> : null
+    to === '/logs' ? <Badge n={counts?.open ?? 0} /> : to === '/trials' ? <Badge n={counts?.trials ?? 0} /> : to === '/spares' ? <Badge n={counts?.low ?? 0} tone="warn" /> : to === '/settings' ? <Badge n={counts?.low ?? 0} tone="warn dot" /> : null
   const sideIdx = NAV.findIndex((n) => n.match(path))
   const tabIdx = TABS.findIndex((n) => n.match(path))
 
@@ -117,6 +122,10 @@ function Shell() {
               <Route path="/plan" element={<PlanPage />} />
               <Route path="/plc" element={<Plc />} />
               <Route path="/board" element={<Board />} />
+              <Route path="/trials" element={<Trials />} />
+              <Route path="/trials/new" element={<TrialForm />} />
+              <Route path="/trials/:id" element={<TrialForm />} />
+              <Route path="/trials/:id/report" element={<TrialReport />} />
               <Route path="/spares" element={<Spares />} />
               <Route path="/spares/new" element={<SpareForm />} />
               <Route path="/spares/:id" element={<SpareForm />} />

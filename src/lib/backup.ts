@@ -1,4 +1,4 @@
-import { db, type Machine, type Part, type Photo, type Plan, type ProblemLog, type Program, type Setting, type Spare } from './db'
+import { db, type Machine, type Part, type Photo, type Plan, type ProblemLog, type Program, type Setting, type Spare, type Trial } from './db'
 import { blobToDataURL, dataURLToBlob } from './image'
 import { fmtDate, fmtDateTime } from './format'
 
@@ -86,6 +86,23 @@ export async function exportExcel() {
     const mv = spares.flatMap((x) => (x.moves ?? []).map((m) => ({ Date: fmtDateTime(new Date(m.at).toISOString()), 'Part No.': x.partNo, Name: x.name, Type: m.type === 'out' ? 'OUT' : m.type === 'in' ? 'IN' : 'COUNT', Qty: m.qty, Unit: x.unit, 'Log No.': m.logNo ?? '', By: m.by, Note: m.note })))
     if (mv.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mv), 'Spare_Moves')
   }
+  const trials = await db.trials.orderBy('createdAt').toArray()
+  if (trials.length) {
+    const ms = new Map((await db.machines.toArray()).map((m) => [m.id, m.code]))
+    const logNo = new Map((await db.logs.toArray()).map((l) => [l.id, l.logNo]))
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(
+        trials.flatMap((t) =>
+          (t.items.length ? t.items : [{ text: '', result: '', note: '' }]).map((it, i) => ({
+            'Trial No.': t.trialNo, Title: t.title, Machine: ms.get(t.machineId) ?? '', Model: t.model, Program: t.program, Status: t.status, 'Overall Result': t.result,
+            '#': i + 1, 'Test Item': it.text, Result: it.result, 'Item Note': it.note, Owner: t.owner, 'Plan Date': t.planDate, Due: t.due, 'Log No.': logNo.get(t.logId) ?? '', Summary: t.summary,
+          })),
+        ),
+      ),
+      'Trials',
+    )
+  }
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' })
   download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Robot_Problem_Log_${stamp()}.xlsx`)
 }
@@ -102,6 +119,7 @@ interface BackupFile {
   photos: (Omit<Photo, 'blob' | 'thumb'> & { blob: string; thumb: string })[]
   plans?: unknown[]
   spares?: unknown[]
+  trials?: unknown[]
 }
 
 /** Full backup (data + photos) as one .json file, to move data to another phone or tablet. */
@@ -116,6 +134,7 @@ export async function exportBackup(onProgress?: (msg: string) => void) {
   ])
   const plans = await db.plans.toArray()
   const spares = await db.spares.toArray()
+  const trials = await db.trials.toArray()
   const outPhotos: BackupFile['photos'] = []
   for (let i = 0; i < photos.length; i++) {
     onProgress?.(`กำลังแปลงรูป ${i + 1}/${photos.length}`)
@@ -134,6 +153,7 @@ export async function exportBackup(onProgress?: (msg: string) => void) {
     photos: outPhotos,
     plans,
     spares,
+    trials,
   }
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `RobotLog_Backup_${stamp()}.json`)
 }
@@ -148,9 +168,9 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
     const p = data.photos[i]
     photos.push({ ...p, blob: await dataURLToBlob(p.blob), thumb: await dataURLToBlob(p.thumb) } as Photo)
   }
-  await db.transaction('rw', [db.machines, db.parts, db.programs, db.logs, db.settings, db.photos, db.plans, db.spares], async () => {
+  await db.transaction('rw', [db.machines, db.parts, db.programs, db.logs, db.settings, db.photos, db.plans, db.spares, db.trials], async () => {
     if (mode === 'replace') {
-      await Promise.all([db.machines.clear(), db.parts.clear(), db.programs.clear(), db.logs.clear(), db.settings.clear(), db.photos.clear(), db.spares.clear()])
+      await Promise.all([db.machines.clear(), db.parts.clear(), db.programs.clear(), db.logs.clear(), db.settings.clear(), db.photos.clear(), db.spares.clear(), db.trials.clear()])
       await db.machines.bulkPut(data.machines as Machine[])
       await db.parts.bulkPut(data.parts as Part[])
       await db.programs.bulkPut(data.programs as Program[])
@@ -159,6 +179,7 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
       await db.photos.bulkPut(photos)
       if (data.plans) await db.plans.bulkPut(data.plans as Plan[])
       if (data.spares) await db.spares.bulkPut(data.spares as Spare[])
+      if (data.trials) await db.trials.bulkPut(data.trials as Trial[])
       return
     }
     // merge: match masters by their business key so two devices don't end up with two "AL3"
@@ -196,6 +217,10 @@ export async function importBackup(file: File, mode: 'replace' | 'merge', onProg
     for (const sp of (data.spares ?? []) as Spare[]) {
       const cur = await db.spares.get(sp.id)
       if (!cur || cur.updatedAt < sp.updatedAt) await db.spares.put({ ...sp, machineId: machineIdMap.get(sp.machineId) ?? sp.machineId })
+    }
+    for (const t of (data.trials ?? []) as Trial[]) {
+      const cur = await db.trials.get(t.id)
+      if (!cur || cur.updatedAt < t.updatedAt) await db.trials.put({ ...t, machineId: machineIdMap.get(t.machineId) ?? t.machineId })
     }
     for (const pl of (data.plans ?? []) as Plan[]) {
       const cur = await db.plans.get(pl.id)
