@@ -799,3 +799,24 @@ html { overscroll-behavior-y: contain; }
 .rp-bigtitle { font-size: 18px; font-weight: 700; color: #16324d; }
 .rp-ok { color: #1d7a58; font-size: 15px; } .rp-ng { color: #b4441e; font-size: 15px; }
 .rp-lines i { display: block; height: 26px; border-bottom: 1px dashed #b7c4d1; }
+
+/* + menu: choose what to record */
+.nav .navbtn { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: var(--r-md); color: #cfe3f5; height: 46px; border: none; background: none; cursor: pointer; font-size: inherit; text-align: left; transition: color 0.25s, transform 0.25s var(--spring); }
+.nav .navbtn:hover { transform: translateX(3px); color: #fff; }
+.nav .navbtn.active { color: #fff; font-weight: 600; }
+.tabbar button.plus { position: relative; z-index: 1; border: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; padding: 8px 0; border-radius: 18px; min-height: 52px; transition: transform 0.2s var(--spring); }
+.tabbar button.plus svg { transition: transform 0.45s var(--spring); }
+.tabbar button.plus.open svg { transform: rotate(135deg); }
+.tabbar button.plus:active { transform: scale(0.9); }
+.newmenu-back { position: fixed; inset: 0; z-index: 45; background: rgba(6, 12, 20, 0.45); animation: fadeIn 0.25s ease-out; }
+@keyframes fadeIn { from { opacity: 0; } }
+.newmenu { position: fixed; display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 32px)); left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--safe-b)); }
+@media (min-width: 900px) { .newmenu { left: 272px; transform: none; top: 160px; bottom: auto; } }
+.nm-item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 20px; border: 1px solid var(--line); color: var(--ink); cursor: pointer; text-align: left; font-size: 15px; animation: dropIn 0.5s var(--spring) both; animation-delay: var(--d); background: rgba(20, 38, 56, 0.92); }
+.nm-item:active { transform: scale(0.96); }
+.nm-item small { display: block; color: var(--ink-2); font-size: 12px; }
+.nm-ic { width: 44px; height: 44px; flex: none; border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%; display: grid; place-items: center; color: #08131d; }
+.nm-ic svg { width: 22px; height: 22px; }
+.nm-ic.prob { background: radial-gradient(circle at 35% 30%, #fff3e0, var(--amber)); }
+.nm-ic.trial { background: radial-gradient(circle at 35% 30%, #e6fff7, var(--mint)); }
+@keyframes dropIn { 0% { opacity: 0; transform: translateY(26px) scale(0.85); } 60% { opacity: 1; transform: translateY(-4px) scale(1.02); } 100% { transform: none; } }

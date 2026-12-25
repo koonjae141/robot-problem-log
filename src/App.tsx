@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { IconCalendar, IconDb, IconGear, IconHome, IconLadder, IconList, IconPlus, IconRobot, IconBox, IconFlask } from './components/Icons'
 import { SyncBadge } from './components/SyncBadge'
 import { ToastProvider } from './components/ui'
@@ -33,7 +33,7 @@ import SpareForm from './pages/SpareForm'
 
 const NAV = [
   { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
-  { to: '/logs/new', label: 'บันทึกปัญหา', icon: <IconPlus />, match: (p: string) => p === '/logs/new' },
+  { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new' || p === '/trials/new', menu: true },
   { to: '/logs', label: 'รายการปัญหา', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
   { to: '/plan', label: 'แผนผลิต / Gantt', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/machines', label: 'เครื่องจักร', icon: <IconRobot />, match: (p: string) => p.startsWith('/machines') },
@@ -47,7 +47,7 @@ const NAV = [
 const TABS = [
   { to: '/', label: 'ภาพรวม', icon: <IconHome />, match: (p: string) => p === '/' },
   { to: '/logs', label: 'รายการ', icon: <IconList />, match: (p: string) => (p.startsWith('/logs') && p !== '/logs/new') || p.startsWith('/board') },
-  { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new', plus: true },
+  { to: '/logs/new', label: 'บันทึก', icon: <IconPlus />, match: (p: string) => p === '/logs/new' || p === '/trials/new', plus: true },
   { to: '/plan', label: 'แผนผลิต', icon: <IconCalendar />, match: (p: string) => p.startsWith('/plan') },
   { to: '/settings', label: 'อื่นๆ', icon: <IconGear />, match: (p: string) => p.startsWith('/settings') || p.startsWith('/master') || p.startsWith('/setup') || p.startsWith('/machines') || p.startsWith('/plc') || p.startsWith('/spares') || p.startsWith('/trials') },
 ]
@@ -76,6 +76,8 @@ function Shell() {
   }, [])
   const badge = (to: string) =>
     to === '/logs' ? <Badge n={counts?.open ?? 0} /> : to === '/trials' ? <Badge n={counts?.trials ?? 0} /> : to === '/spares' ? <Badge n={counts?.low ?? 0} tone="warn" /> : to === '/settings' ? <Badge n={counts?.low ?? 0} tone="warn dot" /> : null
+  const [newOpen, setNewOpen] = useState(false)
+  useEffect(() => setNewOpen(false), [path])
   const sideIdx = NAV.findIndex((n) => n.match(path))
   const tabIdx = TABS.findIndex((n) => n.match(path))
 
@@ -92,7 +94,12 @@ function Shell() {
           </div>
           <div className="nav" style={{ '--i': sideIdx } as CSSProperties}>
             {sideIdx >= 0 && <span className="nav-pill" aria-hidden="true" />}
-            {NAV.map((n, i) => (
+            {NAV.map((n, i) => 'menu' in n ? (
+              <button key={n.to} type="button" className={'navbtn' + (i === sideIdx ? ' active' : '')} aria-haspopup="menu" aria-expanded={newOpen} onClick={() => setNewOpen(true)}>
+                {n.icon}
+                {n.label}
+              </button>
+            ) : (
               <NavLink key={n.to} to={n.to} className={i === sideIdx ? 'active' : ''} aria-current={i === sideIdx ? 'page' : undefined}>
                 {n.icon}
                 {n.label}
@@ -139,7 +146,12 @@ function Shell() {
       </div>
       <nav className="tabbar glass" aria-label="เมนูหลัก" style={{ '--i': tabIdx } as CSSProperties}>
         {tabIdx >= 0 && !TABS[tabIdx].plus && <span className="tab-pill" aria-hidden="true" />}
-        {TABS.map((t, i) => (
+        {TABS.map((t, i) => t.plus ? (
+          <button key={t.to} type="button" className={'plus' + (newOpen ? ' open' : '')} aria-haspopup="menu" aria-expanded={newOpen} onClick={() => setNewOpen((o) => !o)}>
+            {t.icon}
+            {t.label}
+          </button>
+        ) : (
           <NavLink key={t.to} to={t.to} className={(t.plus ? 'plus ' : '') + (i === tabIdx ? 'active' : '')} aria-current={i === tabIdx ? 'page' : undefined}>
             {t.icon}
             {t.label}
@@ -147,7 +159,36 @@ function Shell() {
           </NavLink>
         ))}
       </nav>
+      {newOpen && <NewMenu onClose={() => setNewOpen(false)} />}
     </>
+  )
+}
+
+/** The + button: choose what to record. */
+function NewMenu({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate()
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onClose])
+  const go = (to: string) => {
+    onClose()
+    nav(to)
+  }
+  return (
+    <div className="newmenu-back" onClick={onClose}>
+      <div className="newmenu" role="menu" aria-label="บันทึกอะไร" onClick={(e) => e.stopPropagation()}>
+        <button type="button" role="menuitem" className="nm-item glass" style={{ ['--d' as string]: '0ms' }} onClick={() => go('/logs/new')}>
+          <span className="nm-ic prob"><IconPlus /></span>
+          <span><b>บันทึกปัญหา</b><small>เครื่องเสีย, Alarm, งานเสีย</small></span>
+        </button>
+        <button type="button" role="menuitem" className="nm-item glass" style={{ ['--d' as string]: '60ms' }} onClick={() => go('/trials/new')}>
+          <span className="nm-ic trial"><IconFlask /></span>
+          <span><b>เปิดการทดลอง</b><small>ทดสอบ / Trial แยกจากปัญหา</small></span>
+        </button>
+      </div>
+    </div>
   )
 }
 
